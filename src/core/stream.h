@@ -16,8 +16,9 @@ static bool streaming(const Session &s) {
 // Digits and words still make a line (a number, a typed word) that ENTER ends.
 static bool hotkeyState(const Session &s) {
   switch (s.state) {
-    case LOGIN_CHOICE: case BULLETIN: case MAIN: case USER_LIST: case MSG_MENU: case MSG_READ: case MSG_VIEW: case MSG_KILL:
+    case LOGIN_CHOICE: case TERMINAL_ASK: case BULLETIN: case MAIN: case USER_LIST: case MSG_MENU: case MSG_READ: case MSG_VIEW: case MSG_KILL:
     case POST_PRIVATE: case JOIN_CONF: case BULLETIN_LIST: case DOOR_MENU: case ANSI_GALLERY: case FILE_MENU: case FILE_LIST: case SYSOP_MENU: case SYSOP_USER_EDIT: case NOTEBOOK:
+    case ONELINER: case ONELINER_KILL:
     case FILE_ASK: case FILE_UPLOAD_WAIT: case CHAT:
     case QUEST_MENU: case QUEST_TAVERN: case QUEST_FIGHT: case QUEST_RESULT: case QUEST_BANK: case QUEST_SHOP:
     case QUEST_DUEL_OFFER: case QUEST_DUEL_WAIT: case QUEST_DUEL: case QUEST_DUEL_RESULT: case DICE_BET:
@@ -51,7 +52,15 @@ static bool streamChunk(StreamJob &j, String &out, size_t want) {
     int b = f.read();
     if (b < 0 || b == 0x1a) { done = true; break; }
     if (j.art) {
-      // Board art is trusted: bytes pass through, bare LF becomes CRLF.
+      // Board art is trusted: escapes and control bytes pass through, bare LF becomes CRLF.
+      // A picture the SysOp drops on the card may still be the original DOS bytes, so those
+      // become UTF-8 here the way archive text does: the filter at the transport boundary
+      // turns them back for a CP437 caller.
+      if (!j.utf8 && (b >= 0x80 || (b < 0x20 && b != 0 && b != 7 && b != 8 && b != 9 && b != 10 && b != 13))) {
+        appendDosGlyph(out, (uint8_t)b);
+        j.column = 0;
+        continue;
+      }
       if (b == '\n' && j.column != 1) out += '\r';
       out += char(b);
       j.column = b == '\r' ? 1 : 0;
@@ -105,7 +114,8 @@ static bool streamChunk(StreamJob &j, String &out, size_t want) {
   return done;
 }
 
-// Never cut inside a UTF-8 character: a WebSocket text frame must be valid UTF-8.
+// Never cut inside a UTF-8 character: a WebSocket text frame must be valid UTF-8, and the
+// output filter below turns a chunk into whole glyphs or none.
 static size_t utf8Cut(const String &s, size_t want) {
   if (want >= s.length()) return s.length();
   size_t cut = want;
@@ -113,6 +123,43 @@ static size_t utf8Cut(const String &s, size_t want) {
   if (!cut) cut = min((size_t)s.length(), (size_t)(1 + utf8Tail((uint8_t)s[0])));
   return cut;
 }
+
+// ---------- the transport boundary -------------------------------------------------------
+// The core writes UTF-8 with ANSI escapes. What leaves the board depends on what the caller's
+// terminal was found to speak on connect (net/telnet.h): UTF-8 for the browser and for a line
+// that said UTF-8, CP437 for an ANSI-BBS terminal such as SyncTERM, and no escapes at all for
+// one that draws nothing. This runs between the paced text and the transport buffer, so every
+// screen, streamed picture and reader row goes through it once.
+//
+// An escape sequence is never cut in half on its way out: the state machine keeps what it was
+// partway through when a chunk ended.
+static bool eatEscape(Session &s, uint8_t b) {
+  if (!s.escIn) {
+    if (b != 27) return false;
+    s.escIn = 1; s.escLen = 0;
+    return true;
+  }
+  if (s.escIn == 1) { s.escIn = b == '[' ? 2 : (b == '(' || b == ')' || b == '*' || b == '+' ? 3 : 0); return true; }
+  if (s.escIn == 3) { s.escIn = 0; return true; }  // ESC ( B: a character-set designation
+  if ((b >= 0x40 && b <= 0x7e) || ++s.escLen > 16) s.escIn = 0;  // the final byte, or nonsense
+  return true;
+}
+
+static void pushOutput(Session &s, const char *text, size_t len) {
+  if (s.ansi && s.charset == CHARSET_UTF8) { s.output.concat(text, len); return; }
+  for (size_t i = 0; i < len;) {
+    uint8_t b = (uint8_t)text[i];
+    if (!s.ansi && eatEscape(s, b)) { ++i; continue; }
+    uint8_t tail = utf8Tail(b);
+    if (!tail) { s.output += char(b); ++i; continue; }
+    if (i + tail >= len) { s.output += '?'; ++i; continue; }  // a split glyph should not reach here
+    uint16_t cp = b & (tail == 1 ? 0x1f : tail == 2 ? 0x0f : 0x07);
+    for (uint8_t k = 1; k <= tail; ++k) cp = (cp << 6) | ((uint8_t)text[i + k] & 0x3f);
+    appendTerminalGlyph(cp, s.ansi, s.charset == CHARSET_UTF8, s.output);
+    i += tail + 1;
+  }
+}
+static void pushOutput(Session &s, const String &text) { pushOutput(s, text.c_str(), text.length()); }
 
 // Move bytes from pending (and queued files) to the transport buffer. Paced
 // files go at the session's speed; everything else goes at once. Called for
@@ -153,7 +200,7 @@ static void pace(Session &s, uint32_t now) {
       continue;
     }
     size_t take = utf8Cut(s.pending, budget - moved);
-    s.output += s.pending.substring(0, take);
+    pushOutput(s, s.pending.c_str(), take);
     s.pending.remove(0, take);
     moved += take;
   }
@@ -168,7 +215,7 @@ static void skipStream(Session &s) {
   for (auto &j : s.jobs) tail += "\x1b[0m\r\n" + j.after;
   s.jobs.clear();
   s.paused = false;
-  s.output += s.pending;
+  pushOutput(s, s.pending);   // the caller skipped a file: what was queued goes out now
   s.pending = tail;
 }
 
@@ -181,6 +228,11 @@ static void art(Session &s, const char *path, const String &fallback = "") {
       j.path = path;
       j.end = f.size();
       j.art = true;
+      // The screens on this card are UTF-8, so they pass through untouched. A picture dropped
+      // there from an archive is still DOS bytes: those become UTF-8 as the file streams.
+      uint8_t head[320];
+      int got = f.read(head, sizeof(head));
+      j.utf8 = got > 0 ? sampleUtf8(head, (size_t)got) : true;
       f.close();
       s.jobs.push_back(j);
       return;

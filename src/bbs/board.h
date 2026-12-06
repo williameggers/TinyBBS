@@ -26,6 +26,7 @@ static void mainMenu(Session &s) {
   items.push_back({"W", "Who is online"});
   if (sysopOnline(s)) items.push_back({"O", "Page SysOp"});
   items.push_back({"U", "User list"});
+  if (onelinerCap) items.push_back({"L", "One-liners"});   // only on a card with the wall on (core/oneliners.h)
   items.push_back({"S", "System info"});
   items.push_back({"?", "Help"});
   if (!notesTable.empty()) items.push_back({"K", "Notebook"});   // only on a card with a notes table (core/notes.h)
@@ -83,8 +84,10 @@ static void doorMenu(Session &s) {
   showMenu(s, "DOORS", items, "DOORS & GAMES");
   prompt(s, "Door command? ");
 }
+static void applyTerminalFlags(Session &s);  // below: what the account says its terminal speaks
 static void finishLogin(Session &s) {
   s.authenticated = true;
+  applyTerminalFlags(s);  // the account may know what this terminal speaks
   // Older cards could already contain a SYSOP-named account created before
   // the level/flag bootstrap rule was added.  SYSOP is the reserved primary
   // operator identity, so normalize that record on its next successful login
@@ -125,6 +128,60 @@ static void loginPrompt(Session &s) {
   else say(s, board.name);
   prompt(s, "(N)ew user, (L)ogin, or (G)oodbye? ");
 }
+// How the board draws for this caller. A Telnet line is asked on connect (net/telnet.h) unless
+// SYSTEM.INI pins the page; terminalText() in core/session.h is what the screens show.
+// `terminal` stays empty until the line says something: a name it sent, or the probe it answered.
+static void newSession(Session &s);
+static void closeSession(Session &s);
+// An account can say what its caller's terminal speaks, over what this connection managed to
+// answer: the Flags field of the record (UTF8, CP437 or ASCII), set by the SysOp in the user
+// editor. A board-wide SYSTEM.INI pin and a detected terminal both lose to it.
+static void applyTerminalFlags(Session &s) {
+  if (hasFlag(s.user, "ASCII")) s.ansi = false;
+  if (s.web) return;
+  if (hasFlag(s.user, "UTF8")) { s.charset = CHARSET_UTF8; s.terminal = "account utf8"; }
+  else if (hasFlag(s.user, "CP437")) { s.charset = CHARSET_CP437; s.terminal = "account cp437"; }
+}
+// A terminal that answers after the window closed (a slow CHARSET reply, or one that arrived
+// while the board was asking): the question is answered, so draw the first screen.
+static void terminalLearned(Session &s) {
+  if (!s.charsetSaid || !s.used) return;
+  if (s.detecting) return;                     // the normal path: tickTelnet ends the window
+  if (s.state == TERMINAL_ASK || s.state == DEAD) newSession(s);
+}
+// Keys typed while the line was being asked (an ENTER pressed at "connecting" is the common
+// one) belong to the screen that follows, so they are replayed rather than lost.
+static void replayDetectKeys(Session &s) {
+  if (!s.detectKeys.length()) return;
+  String keys = s.detectKeys;
+  s.detectKeys = "";
+  input(s, keys);
+}
+static void detectAnswer(Session &s) {
+  if (!s.detecting) return;
+  s.detecting = false;
+  trace("TERMINAL", String("node ") + s.node + " " + terminalText(s) + " (" + (s.terminal.length() ? s.terminal : String("silent")) + ")");
+  if (!s.terminal.length()) {  // the line answered neither the protocol nor the probe: ask it (SPEC 6)
+    s.state = TERMINAL_ASK;
+    activity(s, "DETECTING TERMINAL");
+    say(s, "Your terminal did not say what it draws.");
+    say(s, "1) ANSI art, DOS code page   2) ANSI art, UTF-8   3) plain text, no art");
+    prompt(s, "Terminal (1, 2 or 3, ENTER for 1): ");
+    replayDetectKeys(s);
+    return;
+  }
+  newSession(s);
+  replayDetectKeys(s);
+}
+// The answer to that question: which code page to draw in, or no art at all.
+static void terminalAnswer(Session &s, const String &cmd) {
+  if (cmd == "2" || cmd == "U" || cmd == "UTF8") s.charset = CHARSET_UTF8;
+  else if (cmd == "3" || cmd == "T" || cmd == "ASCII" || cmd == "PLAIN") s.ansi = false;
+  else if (cmd == "G" || cmd == "Q") { closeSession(s); return; }
+  else if (cmd.length() && cmd != "1" && cmd != "A" && cmd != "ANSI") { prompt(s, "1, 2 or 3, ENTER for 1: "); return; }
+  s.terminal = s.ansi ? (s.charset == CHARSET_UTF8 ? "asked utf8" : "asked cp437") : "asked plain";
+  newSession(s);
+}
 static void newSession(Session &s) {
   s.connectedAt = s.lastAt = s.lastPoll = millis();
   loginPrompt(s);
@@ -145,6 +202,25 @@ static void closeSession(Session &s) {
   s = Session();
 }
 static Session *allocate(bool web, NetClient incoming = NetClient()) {
-  for (uint8_t i = 0; i < board.maxNodes; ++i) if (!sessions[i].used) { Session &s = sessions[i]; s = Session(); s.used = true; s.web = web; s.socket = incoming; if (!web) s.cps = 0; /* Telnet: full speed */ s.node = i + 1; s.token = salt(); newSession(s); event("CONNECT", String("node ") + s.node + (web ? " web" : " telnet")); trace("SESSION_OPEN", String("node ") + s.node + (web ? " web" : " telnet")); return &s; } trace("SESSION_REJECT", "all nodes busy"); return nullptr;
+  for (uint8_t i = 0; i < board.maxNodes; ++i) if (!sessions[i].used) {
+    Session &s = sessions[i];
+    s = Session();
+    s.used = true; s.web = web; s.socket = incoming;
+    if (!web) s.cps = 0; /* Telnet: full speed */
+    s.node = i + 1; s.token = salt();
+    // A browser line is UTF-8 with ANSI escapes; a Telnet line is asked what it speaks, unless
+    // SYSTEM.INI pins the page. The first screen waits for the answer (net/telnet.h).
+    s.terminal = web ? "web" : String();
+    if (web) s.charset = CHARSET_UTF8;
+    else if (board.telnetCharset == TELNET_UTF8) { s.charset = CHARSET_UTF8; s.terminal = "pinned utf8"; }
+    else if (board.telnetCharset == TELNET_CP437) { s.charset = CHARSET_CP437; s.terminal = "pinned cp437"; }
+    else { s.charset = CHARSET_CP437; s.detecting = true; s.detectAt = millis(); }
+    if (!s.detecting) newSession(s);
+    event("CONNECT", String("node ") + s.node + (web ? " web" : " telnet"));
+    trace("SESSION_OPEN", String("node ") + s.node + (web ? " web" : " telnet"));
+    return &s;
+  }
+  trace("SESSION_REJECT", "all nodes busy");
+  return nullptr;
 }
 static Session *webSession(uint8_t node, const String &token) { if (!node || node > MAX_NODES) return nullptr; Session &s = sessions[node - 1]; return s.used && s.web && s.token == token ? &s : nullptr; }

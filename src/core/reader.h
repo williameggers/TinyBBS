@@ -9,11 +9,7 @@
 static constexpr uint8_t PAGE_LINES = 23;     // plus the status bar: fits a 24-row terminal
 static constexpr uint32_t ANSI_MAX_ROWS = 2000;
 
-static void appendCodepoint(String &out, uint16_t cp) {
-  if (cp < 0x80) out += char(cp);
-  else if (cp < 0x800) { out += char(0xc0 | (cp >> 6)); out += char(0x80 | (cp & 63)); }
-  else { out += char(0xe0 | (cp >> 12)); out += char(0x80 | ((cp >> 6) & 63)); out += char(0x80 | (cp & 63)); }
-}
+// appendCodepoint and the code page tables are in bbs/cp437.h, included before this file.
 static uint16_t dosCodepoint(uint8_t b) {
   if (b < 0x20) return kCp437Low[b];
   if (b >= 0x80) return kCp437[b - 0x80];

@@ -424,6 +424,24 @@ Pick players with a licence that allows bundling, and list them in
 Done when: open a MOD and a SID from a music area on a phone, both play, and
 the Telnet listing shows them without a `[V]` option.
 
+### Slice 12: one-liners
+
+Built, seeded by `tools/seed-oneliners.py`. `L` on the main menu opens the
+wall: the last lines callers left, oldest first, up to `oneliners=` (10) of
+them, under a small ANSI header (`ANSI/MENUS/ONELINERS.ANS`). A row is the
+position number and the line, at most 73 characters: no date, no handle, so
+a full wall never touches column 80. `W` writes one in the message line
+editor's style, one line only; `K` or a number, then Y/N kills: authors
+their own, the SysOp any, named in the SysOp's question. Records live in
+`DATA/MSGS/ONELINERS.DAT` (`id|date|handle|text`), rewritten whole through
+the safe swap; editing that file on a PC and `RELOAD` updates the wall.
+`oneliners=0` turns the wall off. No download credit.
+
+Done when: one phone and one Telnet client each leave a line and see the
+other's without rebooting, the caller cannot kill a line that is not theirs,
+the SysOp can, the 11th line pushes the oldest off, and the wall survives a
+reboot.
+
 ## Backburner
 
 In priority order. The Apache port is the biggest one; its implementation
@@ -451,8 +469,8 @@ plan is `APACHE_PORT.md` in this folder.
 6. **What else did popular boards have?** Go through
    [Break Into Chat](https://breakintochat.com/) and similar archives and list
    the small features that made boards feel inhabited, then pick the cheap
-   ones. Candidates to check: last callers list, oneliners or graffiti wall,
-   voting booth, top uploaders and posters, new-files scan since last call,
+   ones. Candidates to check: last callers list, voting booth, top uploaders
+   and posters, new-files scan since last call,
    BBS lists and ads, time bank, SysOp chat request with a buzzer, matrix or
    pre-login screens, and random login quotes. Each one that survives becomes
    its own slice, driven from SD like the rest.

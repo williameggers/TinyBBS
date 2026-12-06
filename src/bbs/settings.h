@@ -5,6 +5,8 @@
 // Part of the single TinyBBS translation unit: included in order from main.cpp.
 
 struct Conference { uint8_t id = 0; String name, description, flag; uint8_t level = 0; };
+// What Telnet callers are drawn in: found out on connect, or pinned on the card.
+enum TelnetCharset : uint8_t { TELNET_AUTO = 0, TELNET_CP437, TELNET_UTF8 };
 // A bulletin is an art file (path=) or a quick line of text (text=, | breaks lines).
 struct Bulletin { String title, path, text, flag; uint8_t level = 0; bool mandatory = false; };
 // A menu from MENUS.INI: header art, and where in it the generated options go.
@@ -31,6 +33,7 @@ struct BoardSettings {
   std::vector<Conference> conferences;
   std::vector<Bulletin> bulletins;
   std::vector<MenuLayout> menus;
+  uint8_t telnetCharset = TELNET_AUTO;  // SYSTEM.INI telnet_charset=
 };
 static BoardSettings board;
 static String shortName() {
@@ -89,6 +92,7 @@ static String loadSettings() {
   Ini ini;
   String epoch;
   String clockSync;
+  onelinerCap = 10;  // core/oneliners.h: oneliners= below, 0 turns the wall off
   if (iniLoad("/BBS/CONFIG/SYSTEM.INI", ini)) {
     b.name = iniGet(ini, "SYSTEM", "name", b.name);
     b.shortName = up(iniGet(ini, "SYSTEM", "short_name"));
@@ -104,12 +108,19 @@ static String loadSettings() {
     if (readSize(iniGet(ini, "SYSTEM", "credits_per_message", "50K"), size)) b.creditsPerMessage = size;
     if (readSize(iniGet(ini, "SYSTEM", "credits_per_upload_kb", "0"), size)) b.creditsPerUploadKb = size;
     if (readSize(iniGet(ini, "SYSTEM", "upload_max", "0"), size)) b.uploadMax = size;
+    onelinerCap = (uint8_t)constrain(iniGet(ini, "SYSTEM", "oneliners", "10").toInt(), 0L, 10L);
     b.newUserRatio = (uint16_t)constrain(iniGet(ini, "SYSTEM", "new_user_ratio", "3").toInt(), 0L, 999L);
     b.welcome = boardPath(iniGet(ini, "SYSTEM", "welcome"), b.welcome);
     b.mainMenu = boardPath(iniGet(ini, "SYSTEM", "main_menu"), b.mainMenu);
     b.goodbye = boardPath(iniGet(ini, "SYSTEM", "goodbye"), b.goodbye);
     epoch = iniGet(ini, "SYSTEM", "epoch");
     clockSync = up(iniGet(ini, "SYSTEM", "clock_sync"));
+    // What a Telnet line is drawn in. auto asks the terminal (net/telnet.h); the two names skip
+    // the asking and send that page to every Telnet caller.
+    String charset = up(iniGet(ini, "SYSTEM", "telnet_charset", "auto"));
+    charset.replace("-", "");
+    b.telnetCharset = charset == "CP437" || charset == "437" || charset == "IBM" ? TELNET_CP437
+                      : charset == "UTF8" || charset == "UNICODE" ? TELNET_UTF8 : TELNET_AUTO;
   }
   if (iniLoad("/BBS/CONFIG/CONFERENCES.INI", ini)) {
     for (const auto &sec : iniSections(ini)) {
@@ -164,9 +175,11 @@ static String loadSettings() {
   String areas = loadFileAreas();
   String history = loadHistory();
   String notebook = loadNotes();
+  String wall = loadOneliners();
   String syncDetail = clockSyncBrowser ? " (browser sync)" : (clockSyncSystem ? " (system sync)" : "");
-  return areas + ", " + history + ", clock " + clock + syncDetail + ", " + String(board.conferences.size()) + " conferences, " + board.bulletins.size() + " bulletins, " +
-         board.maxNodes + " nodes, " + (board.baud ? String(board.baud) + " baud" : String("no speed limit")) + ", " + notebook;
+  return areas + ", " + history + ", wall " + wall + ", clock " + clock + syncDetail + ", " + String(board.conferences.size()) + " conferences, " + board.bulletins.size() + " bulletins, " +
+         board.maxNodes + " nodes, " + (board.baud ? String(board.baud) + " baud" : String("no speed limit")) + ", " + notebook +
+         ", telnet " + (b.telnetCharset == TELNET_CP437 ? "cp437" : (b.telnetCharset == TELNET_UTF8 ? "utf8" : "asked"));
 }
 
 static void showBulletin(Session &s, const Bulletin &b) {

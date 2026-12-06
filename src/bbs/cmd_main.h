@@ -110,6 +110,7 @@ static bool mainCommand(Session &s, String &line, const String &cmd) {
     else if (cmd == "W" && isSysop(s)) { nodeMonitor(s, MAIN); }
     else if (cmd == "W") { std::vector<String> rows; rows.push_back(""); whoRows(s, rows); rows.push_back(""); openRows(s, rows, "Who is online", "", mainMenu); notesOn(s, NK_SCREEN, "WHO"); }
     else if (cmd == "U") { s.userPage = 0; userList(s); }
+    else if (cmd == "L" && onelinerCap) { onelinerWall(s); }
     else if (cmd == "M") { messageArea(s); }
     else if (cmd == "N") { readNew(s); }
     else if (cmd == "C") { startChat(s, "\x1b[1;33mMulti-Node Chat. Type and press ENTER to talk. Q leaves.\x1b[0m"); }

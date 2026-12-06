@@ -74,6 +74,26 @@ static bool putRecord(const String &path, uint32_t id, const String &line, bool 
   if (exists) SD_MMC.remove(bak);
   return true;
 }
+// Rewrite a whole record file at once, `lines` in order, one per line. The
+// same safe swap as putRecord. For files small enough to hold in RAM and
+// replace wholesale (ONELINERS.DAT) rather than grow record by record.
+static bool putLines(const String &path, const std::vector<String> &lines) {
+  if (!sdReady || !recoverFile(path)) return false;
+  const String tmp = sidePath(path, ".NEW"), bak = sidePath(path, ".BAK");
+  const bool exists = SD_MMC.exists(path);
+  SD_MMC.remove(tmp);
+  File out = SD_MMC.open(tmp, FILE_WRITE);
+  if (!out) return false;
+  bool ok = true;
+  for (const String &l : lines) if (ok && l.length()) ok = out.println(l) == (int)l.length() + 2;
+  out.close();
+  if (!ok) { SD_MMC.remove(tmp); return false; }
+  SD_MMC.remove(bak);
+  if (exists && !SD_MMC.rename(path, bak)) { SD_MMC.remove(tmp); return false; }
+  if (!SD_MMC.rename(tmp, path)) { if (exists) SD_MMC.rename(bak, path); return false; }
+  if (exists) SD_MMC.remove(bak);
+  return true;
+}
 
 // The event log: logins, logoffs, what callers do, SysOp actions. The SysOp
 // reads it with L in the console. At 512 KB it becomes EVENTS.OLD.

@@ -59,6 +59,11 @@ board at the same time and see each other in WHO and chat.
   it, and it never counts as new.
 - Multi-node chat, WHO, page the SysOp, bulletins (ANSI files or a line of
   text), ANSI gallery.
+- A one-liner wall: `L` on the main menu shows the last lines callers left
+  (up to `oneliners=`, ten by default) under a small ANSI header. `W` adds
+  one in the message line editor's style, one line only; `K` or a number
+  kills: callers their own, the SysOp any. Only the number and the line show;
+  who wrote it and when stays in the record.
 - File areas made from the folders on the card, with sub-folders,
   descriptions from `FILES.BBS`, `DESCRIPT.ION` and `FILE_ID.DIZ`, file dates,
   per-file download counts, ZIP contents listed by opening the ZIP, and browser
@@ -318,7 +323,8 @@ Settings live in `sd/BBS/CONFIG`, each file explained in its comments:
 - `SYSTEM.INI`: the board's identity (name, short name, LCD logo, door names;
   nothing of it is fixed in the firmware), node limit, new-user level, modem speed for ANSI
   pictures, the board clock, art paths, download credit and ratio for new
-  users, credit per message, the upload size limit.
+  users, credit per message, the upload size limit, the one-liner wall
+  (`oneliners=`, 0 hides it).
 - `CONFERENCES.INI`: message bases with their security level and flag.
 - `BULLETINS.INI`: bulletins, and which ones are shown at every login.
 - `NETWORK.INI`: SSID, password, channel, Telnet port.
@@ -330,6 +336,10 @@ Settings live in `sd/BBS/CONFIG`, each file explained in its comments:
 - `NOTES.INI`: the notebook's notes, one section each (what shows it, the
   line kept, where it came from). Optional; the format is at the top of
   `src/core/notes.h`. The repository's card has none.
+- `DATA/MSGS/ONELINERS.DAT`: the one-liner wall, one line per entry
+  (`id|date|handle|text`), newest last. Editable on a PC; `RELOAD` picks it
+  up. The format is at the top of `src/core/oneliners.h`, and
+  `tools/seed-oneliners.py` writes believable lines to a new card.
 
 After editing (on the card, or in the SysOp file manager) type `/RELOAD` as
 SysOp, or `Z` then `R`. `NETWORK.INI` needs a restart.

@@ -16,6 +16,7 @@ static void keysHelpBack(Session &s) {
     case BULLETIN_LIST: bulletinMenu(s); break;
     case SYSOP_MENU: sysopMenu(s); break;
     case NOTEBOOK: notebookBack(s); break;
+    case ONELINER: case ONELINER_KILL: onelinerWall(s); break;
     default: mainMenu(s); break;
   }
 }

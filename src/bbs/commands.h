@@ -5,6 +5,8 @@
 static void handleLine(Session &s, String line) {
   s.lastAt = millis(); line.trim(); String cmd = up(line);
   if (s.user.locked) { closeSession(s); return; }
+  // The connect-time question comes before any command: this line has no screen yet.
+  if (s.state == TERMINAL_ASK) { terminalAnswer(s, cmd); return; }
   if (s.pageNode && isSysop(s) && (cmd == "/A" || cmd == "/R")) { answerPage(s, cmd == "/A"); return; }
   bool sysopState = s.state == SYSOP_MENU || s.state == SYSOP_USERS || s.state == SYSOP_DOORS || s.state == SYSOP_ADD_PASSWORD ||
                     s.state == SYSOP_DELETE_CONFIRM || s.state == SYSOP_USER_EDIT || s.state == SYSOP_USER_FIELD || s.state == SYSOP_ADD_HANDLE || s.state == SYSOP_NODES || s.state == SYSOP_LOG_ASK || s.state == SYSOP_UPLOADS;
@@ -20,7 +22,7 @@ static void handleLine(Session &s, String line) {
     return;
   }
   loginCommand(s, line, cmd) || mainCommand(s, line, cmd) || sysopCommand(s, line, cmd) || userEditorCommand(s, line, cmd) ||
-    uploadCommand(s, line, cmd) || fileCommand(s, line, cmd) || messageCommand(s, line, cmd) || doorCommand(s, line, cmd);
+    uploadCommand(s, line, cmd) || fileCommand(s, line, cmd) || messageCommand(s, line, cmd) || onelinerCommand(s, line, cmd) || doorCommand(s, line, cmd);
 }
 static void input(Session &s, const String &bytes) {
   if (bytes.length()) s.lastAt = millis();   // P43: any key keeps the line (the idle warning says so)
@@ -47,6 +49,16 @@ static void input(Session &s, const String &bytes) {
     return;
   }
   for (uint16_t i = 0; i < bytes.length() && s.used && s.state != GOODBYE; ++i) { char c = bytes[i];
+    // A terminal report that reaches the line editor (a cursor position answer the board never
+    // asked for, an escape a pasted picture contained) is not text: swallow the sequence whole
+    // instead of typing "[24;80R" into a handle or onto the screen.
+    if (s.inEsc) {
+      bool final = (uint8_t)c >= 0x40 && (uint8_t)c <= 0x7e;
+      if (s.inEsc == 1) s.inEsc = (c == '[' || c == 'O') ? 2 : 0;
+      else if (final || ++s.inEscLen > 12) s.inEsc = 0;
+      continue;
+    }
+    if (c == 27) { s.inEsc = 1; s.inEscLen = 0; continue; }
     // The Enter a line-mode client sends after a hotkey belongs to that key, not to the next prompt.
     if (s.eatEnterUntil) {
       if ((c == '\r' || c == '\n' || c == 0) && !s.input.length() && (int32_t)(s.eatEnterUntil - millis()) > 0) {
@@ -65,14 +77,31 @@ static void input(Session &s, const String &bytes) {
     } else if (!s.input.length() && hotkeyState(s)) {
       if (c == ' ' && !anyKeyState(s)) continue;   // a tap or a stray space is not the start of a word
       if (s.state == CHAT) { if (c == 'q' || c == 'Q') { s.hotKey = c; s.hotAt = millis(); continue; } }   // a lone Q leaves; anything after it makes a line
-      else if (isalpha((unsigned char)c) || c == '?' || (s.state == BULLETIN && c >= ' ') || (anyKeyState(s) && s.state != BULLETIN && c > ' ') || (s.state == NOTEBOOK && c >= '1' && c <= '9')) { s.hotKey = c; s.hotAt = millis(); continue; }
+      else if ((uint8_t)c < 0x80 && (isalpha((unsigned char)c) || c == '?' || (s.state == BULLETIN && c >= ' ') || (anyKeyState(s) && s.state != BULLETIN && c > ' ') || (s.state == NOTEBOOK && c >= '1' && c <= '9') || (s.state == TERMINAL_ASK && c >= '1' && c <= '3'))) { s.hotKey = c; s.hotAt = millis(); continue; }
     }
     // CRLF is one Enter key.  Without this guard the LF becomes a phantom
     // handle/command in Telnet clients such as PuTTY.
     if (c == '\r') { if (!s.hideInput) say(s); String line = s.input; s.input = ""; s.ignoreNextLf = true; handleLine(s, line); }
     else if (c == '\n') { if (s.ignoreNextLf) { s.ignoreNextLf = false; continue; } if (!s.hideInput) say(s); String line = s.input; s.input = ""; handleLine(s, line); }
-    else if (c == 8 || c == 127) { if (s.input.length()) { s.input.remove(s.input.length() - 1); write(s, "\b \b"); } }
-    else if ((uint8_t)c >= 32 && s.input.length() < 900) { s.input += c; write(s, s.hideInput ? String("*") : String(c)); }   // P26: a password shows a star per key
+    else if (c == 8 || c == 127) {
+      // One key, however many bytes: back over the tails of a UTF-8 glyph, or the line keeps a
+      // fragment that no code page can draw.
+      if (s.input.length()) {
+        size_t at = s.input.length() - 1;
+        while (at && ((uint8_t)s.input[at] & 0xc0) == 0x80) at--;
+        s.input.remove(at);
+        write(s, "\b \b");
+      }
+    }
+    else if ((uint8_t)c >= 32 && s.input.length() < 900) {
+      // A whole glyph is echoed and stored as one key (a CP437 or UTF-8 name in a handle field).
+      uint8_t tail = utf8Tail((uint8_t)c);
+      size_t width = tail && (size_t)tail < bytes.length() - i ? (size_t)tail + 1 : 1;
+      String glyph = width > 1 ? bytes.substring(i, i + width) : String(c);
+      i += (uint16_t)(width - 1);
+      s.input += glyph;
+      write(s, s.hideInput ? String("*") : glyph);   // P26: a password shows a star per key
+    }
   }
 }
 // bbsTick: a letter that nobody followed within HOTKEY_MS is a hotkey. It is echoed and run as the

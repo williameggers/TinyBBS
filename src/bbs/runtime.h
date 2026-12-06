@@ -32,7 +32,7 @@ template <typename F> static void bbsTick(F transports) {
     // P50: a key handled this tick (hotkeyTick) sets lastAt after now was read: not idle.
     uint32_t quiet = msSince(now, s.lastAt);   // P50: never now - lastAt, it wraps
     if (quiet + IDLE_WARN_MS < idleLimit) s.idleWarned = false;
-    else if (!s.idleWarned && s.state != GOODBYE && !streaming(s)) {
+    else if (!s.idleWarned && s.state != GOODBYE && !s.detecting && !streaming(s)) {
       s.idleWarned = true;
       timedLine(s, "\x1b[0;33mStill there? The line closes in 30 seconds. Press any key to stay.\x1b[0m");
     }

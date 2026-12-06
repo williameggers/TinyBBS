@@ -34,6 +34,7 @@ are allowed: they never appear on screen.
 | J | more than one message area can be joined | |
 | O | a SysOp is online | Was P. |
 | K | the card has `CONFIG/NOTES.INI` | The notebook. |
+| L | `oneliners=` in `SYSTEM.INI` is not 0 | The one-liner wall. |
 | Z | SysOp only | Hidden for the SysOp: `/USER`, `/RELOAD` (also `USER`, `RELOAD` when they arrive in one go). |
 | Q | not shown | Says "G logs off". |
 
@@ -110,6 +111,24 @@ main menu).
 | Screen | Kind | Keys | Notes |
 | --- | --- | --- | --- |
 | Node chat | line | type to talk; a lone Q, QUIT, EXIT or /Q leaves; /W; /H for the SysOp | A lone Q acts at once. The bar on the last row says `Q quit`. |
+
+## One-liners (only with `oneliners=` above 0)
+
+The wall of the last lines callers left (`DATA/MSGS/ONELINERS.DAT`, newest
+last, `oneliners=` of them kept). The rows show a position number and the
+line only: the date and handle stay in the record, and the board recognises
+whose line is whose from it.
+
+| Screen | Kind | Keys | Notes |
+| --- | --- | --- | --- |
+| Wall | key | W; K or a number, ENTER; Q; X; ? | `K` asks for the number; a number typed at once picks that line. |
+| Write | line | the line, ENTER; `/S` `/A` `/L` `/C` `/R 1` `/D 1` `/?` | The message line editor's style, one line at most 73 characters: a second line replaces the first, ENTER alone does nothing. No download credit. |
+| Kill question | key | number, ENTER; then Y/N; Q; X | One-key y/N (C5). The SysOp's question names the author of someone else's line; a caller's does not need to. |
+
+`[K]` is only listed on the wall when the caller owns a line or is the
+SysOp. `oneliners=0` in `SYSTEM.INI` hides `L` and the wall entirely. The
+SysOp may also edit `ONELINERS.DAT` on a PC: `RELOAD` picks it up, lines
+longer than 73 characters are cut and unreadable lines skipped.
 
 ## Notebook (only with `CONFIG/NOTES.INI`)
 

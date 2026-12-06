@@ -117,6 +117,14 @@ downloaded platform, compiler and libraries in `~/.platformio`, so a cleaned
 firmware build normally needs no network. After a clean build, `git status`
 should show no untracked build folders.
 
+The firmware build is reproducible because `platformio.ini` pins the
+Espressif32 platform to `espressif32@8.0.0` (Arduino core 3.3.12, ESP-IDF
+v5.5.5). Do not remove that version: an unpinned `platform = espressif32`
+takes the newest release, and 9.0.0 moved to Arduino core 4.0 with mbedTLS 4,
+which no longer provides `mbedtls/sha256.h` and does not compile the GFX
+library the display driver needs. A fresh `~/.platformio` still needs one
+network run to download the pinned platform.
+
 One tracked exception: the firmware build regenerates `src/net/web_terminal.h`
 and `src/net/sysop_page.h` from `shared/web/terminal.html` and
 `shared/web/sysop.html`. Edit the HTML files, run `pio run`, and commit the
@@ -296,6 +304,12 @@ pio run
 The first run downloads the Espressif32 platform, compiler and the libraries
 listed in `platformio.ini`, so it can take several minutes and needs network
 access. Later runs are much faster.
+
+If the build stops with `fatal error: mbedtls/sha256.h: No such file or
+directory`, the project-local platform pin in `platformio.ini` was lost or
+overridden, so PlatformIO installed a newer Espressif32 release than the
+firmware supports. Restore `platform = espressif32@8.0.0` and rebuild. See
+[Clean build recipe](#clean-build-recipe).
 
 The `esp32-s3-devkitc1-n16r8` board is a project-local PlatformIO definition in
 `boards/`, not a board shipped with PlatformIO. Run `pio run` from the

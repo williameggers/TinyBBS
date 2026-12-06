@@ -2,7 +2,11 @@
 // Caller state machine, node pool and output helpers.
 // Part of the single TinyBBS translation unit: included in order from main.cpp.
 
-enum State : uint8_t { DEAD, LOGIN_CHOICE, LOGIN_HANDLE, LOGIN_PASSWORD, NEW_HANDLE, NEW_PASSWORD, NEW_REAL, NEW_LOCATION, BULLETIN, MAIN, USER_LIST, MSG_MENU, MSG_READ, POST_TO, POST_SUBJECT, POST_BODY, JOIN_CONF, CHAT, SYSOP_MENU, SYSOP_USERS, SYSOP_DOORS, SYSOP_ADD_PASSWORD, SYSOP_DELETE_CONFIRM, ANSI_GALLERY, FILE_MENU, FILE_LIST, DOOR_MENU, QUEST_MENU, QUEST_TAVERN, QUEST_FIGHT, QUEST_RESULT, QUEST_BANK, QUEST_SHOP, DICE_BET, QUEST_DUEL_OFFER, QUEST_DUEL_WAIT, QUEST_DUEL, QUEST_DUEL_RESULT, MUD_MENU, BULLETIN_LIST, MSG_VIEW, POST_PRIVATE, SYSOP_USER_EDIT, SYSOP_USER_FIELD, SYSOP_ADD_HANDLE, SYSOP_NODES, READER, MSG_KILL, FILE_IMAGE, FILE_MUSIC, FILE_UPLOAD_DESC, FILE_UPLOAD_WAIT, SYSOP_UPLOADS, GOODBYE, FILE_ASK, QUEST_ASK, SYSOP_LOG_ASK, NOTEBOOK };
+enum State : uint8_t { DEAD, TERMINAL_ASK, LOGIN_CHOICE, LOGIN_HANDLE, LOGIN_PASSWORD, NEW_HANDLE, NEW_PASSWORD, NEW_REAL, NEW_LOCATION, BULLETIN, MAIN, USER_LIST, MSG_MENU, MSG_READ, POST_TO, POST_SUBJECT, POST_BODY, JOIN_CONF, CHAT, SYSOP_MENU, SYSOP_USERS, SYSOP_DOORS, SYSOP_ADD_PASSWORD, SYSOP_DELETE_CONFIRM, ANSI_GALLERY, FILE_MENU, FILE_LIST, DOOR_MENU, QUEST_MENU, QUEST_TAVERN, QUEST_FIGHT, QUEST_RESULT, QUEST_BANK, QUEST_SHOP, DICE_BET, QUEST_DUEL_OFFER, QUEST_DUEL_WAIT, QUEST_DUEL, QUEST_DUEL_RESULT, MUD_MENU, BULLETIN_LIST, MSG_VIEW, POST_PRIVATE, SYSOP_USER_EDIT, SYSOP_USER_FIELD, SYSOP_ADD_HANDLE, SYSOP_NODES, READER, MSG_KILL, FILE_IMAGE, FILE_MUSIC, FILE_UPLOAD_DESC, FILE_UPLOAD_WAIT, SYSOP_UPLOADS, GOODBYE, FILE_ASK, QUEST_ASK, SYSOP_LOG_ASK, NOTEBOOK, ONELINER, ONELINER_BODY, ONELINER_KILL };
+// What the caller's terminal draws. The core always writes UTF-8; a line is turned back into
+// the DOS code page at the transport boundary (core/stream.h), which is what SyncTERM and
+// every other ANSI-BBS terminal wants. The browser is always CHARSET_UTF8.
+enum Charset : uint8_t { CHARSET_UTF8, CHARSET_CP437 };
 struct Quest {
   uint32_t id = 0, gold = 35, bank = 0, exp = 0;
   uint16_t hp = 30, maxHp = 30, monsterHp = 0;
@@ -28,8 +32,9 @@ static bool saveSharedWallet(const Wallet &wallet);
 struct StreamJob {
   String path;
   uint32_t offset = 0, end = 0;
-  bool art = false;        // presentation art: bytes pass through, newlines normalised
-  bool ansi = true, utf8 = false;
+  bool art = false;        // presentation art: escapes pass through, newlines normalised
+  bool ansi = true;
+  bool utf8 = false;       // the file is UTF-8; otherwise its high bytes are the DOS code page
   uint8_t column = 0, width = 80;
   bool lineStart = true;
   bool paced = false;      // released at modem speed (ANSI files opened with V)
@@ -99,6 +104,28 @@ struct Session {
   int8_t wsStream = -1;  // streaming flag last sent over the socket
   bool authenticated = false;
   uint8_t telnetState = 0;
+  // The terminal this caller's line speaks, found out on connect (net/telnet.h,
+  // docs/SPEC_1.0.md 6 and 31): the code page the output filter uses, and whether to send ANSI
+  // escapes at all. `detecting` holds the first screen until the answer (or the guess) arrives.
+  uint8_t charset = CHARSET_UTF8;
+  bool detecting = false;
+  bool charsetSaid = false;  // the caller's terminal named a code page: no need to guess or wait
+  bool charsetAsked = false;  // a CHARSET subnegotiation was requested of it
+  uint32_t detectAt = 0;
+  String terminal = "web";  // what was detected, for the logs and the node monitor
+  // The output filter's escape state: a chunk can end inside an escape sequence, and a
+  // terminal that cannot draw must not see the rest of it.
+  uint8_t escIn = 0, escLen = 0;
+  uint8_t inEsc = 0, inEscLen = 0;  // the same, inbound: a report must not be typed as text
+  // net/telnet.h: an IAC subnegotiation being read (terminal type, charset), and the answer to
+  // the escape probe. A charset or terminal type is a short ASCII string; anything longer is a
+  // client that will not tell us anything, so it is dropped.
+  uint8_t sbOpt = 0, sbLen = 0; char sb[40] = {0};
+  uint8_t probeIn = 0;  // the escape probe's answer, tracked across bytes
+  String probeBuf;      // the sequence so far, so a cursor key can be handed back to the reader
+  String detectKeys;    // keys typed during the window: they belong to the first screen
+  // A UTF-8 key that arrives one byte at a time, so the line editor sees whole glyphs.
+  char inChar[5] = {0}; uint8_t inLen = 0, inLeft = 0;
   // A letter typed at a key screen waits a moment: more keys right behind it make a typed word
   // (docs/INTERACTION.md, C1 and C10; bbs/commands.h).
   char hotKey = 0; uint32_t hotAt = 0;
@@ -109,6 +136,7 @@ struct Session {
   bool keyHint = false;
   String notes;            // core/notes.h: the ids of the notes this caller holds, in the order seen
   uint8_t nbPage = 0; int16_t nbNote = -1;  // bbs/notebook.h: the page shown, the note open (-1 = the list)   // the one-line key hint under the first main menu of the call was shown
+  uint8_t onelinerKill = 0;  // bbs/oneliners.h: the wall line picked for the kill question, 0 = still picking
   char askKey = 0;        // FILE_ASK: the key (V or D) that wants a file number; QUEST_ASK: the Legend key that wants a name, tier or amount
   State askBack = MAIN;   // QUEST_ASK: the Legend screen the question was asked on
 };
@@ -118,6 +146,12 @@ static Session *sessionByNode(uint8_t node) {
   Session &candidate = sessions[node - 1];
   return candidate.used ? &candidate : nullptr;
 }
+// What this line was found to speak, in the few words a status column holds (net/telnet.h finds
+// it out, core/stream.h draws from it). The browser is UTF-8 by definition.
+static String terminalText(const Session &s) {
+  if (!s.ansi) return "plain";
+  return s.charset == CHARSET_UTF8 ? "ansi utf8" : "ansi cp437";
+}
 
 static void write(Session &s, const String &text) {
   String &dst = s.jobs.empty() ? s.pending : s.jobs.back().after;
@@ -126,6 +160,7 @@ static void write(Session &s, const String &text) {
 }
 static void say(Session &s, const String &text = "") { write(s, text + "\r\n"); }
 static void prompt(Session &s, const String &text) { s.lastPrompt = text; write(s, text); }
+static void input(Session &s, const String &bytes);  // bbs/commands.h: a key or a whole line
 // C7: a line that arrives on its own (a page, a SysOp message, the idle warning) goes on a line of
 // its own, and the prompt and what the caller had typed are drawn again under it.
 static void timedLine(Session &s, const String &text) {

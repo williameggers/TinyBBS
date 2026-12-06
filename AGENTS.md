@@ -25,7 +25,7 @@ anything included before it.
 
 | Folder | Contents |
 | --- | --- |
-| `src/core` | Globals, helpers, SD storage (`putRecord` for safe record rewrites), INI lookup, clock, users, message store, card message history, sessions, output pacing, the reader |
+| `src/core` | Globals, helpers, SD storage (`putRecord` for safe record rewrites, `putLines` for whole small files), INI lookup, clock, users, message store, card message history, the one-liner wall records, sessions, output pacing, the reader |
 | `src/bbs` | Settings, menus, file areas (`files.h`), ZIP reading (`zip.h`), viewers (`viewers.h`), uploads, messages, SysOp tools, and one `cmd_*.h` per command area |
 | `src/doors` | One header per door plus `doors.h`, the door table |
 | `src/net` | Shared HTTP route logic (`routes.h`), ESP32 HTTP/WebSocket binding (`esp_web.h`), SysOp file manager, Telnet; generated page headers |
