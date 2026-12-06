@@ -16,3 +16,6 @@ reference/
 tools/.cache/
 sd/BBS/MSGBASE/
 __pycache__/
+# Firmware images staged for host flashing (tools/pack-firmware.sh).
+firmware-for-host/
+firmware-for-host.tar.gz

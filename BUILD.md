@@ -385,31 +385,23 @@ called **esptool**. You do not need PlatformIO on the host.
 
 #### 1. Collect the four files
 
-Inside the container, copy them into one folder:
+Inside the container, one command copies the files into a folder and packs it:
 
 ```sh
-cd /workspaces/TinyBBS
-mkdir -p firmware-for-host
-cp .pio-tinybbs/tinybbs_s3/bootloader.bin \
-   .pio-tinybbs/tinybbs_s3/partitions.bin \
-   .pio-tinybbs/tinybbs_s3/firmware.bin \
-   firmware-for-host/
-cp "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
-   firmware-for-host/
-ls -lh firmware-for-host
+tools/pack-firmware.sh
 ```
+
+It copies `bootloader.bin`, `partitions.bin` and `firmware.bin` from
+`.pio-tinybbs/tinybbs_s3/`, adds `boot_app0.bin` from the Arduino core in
+`~/.platformio`, and creates `firmware-for-host.tar.gz` next to the
+`firmware-for-host/` folder. Run `pio run` first, or it will tell you the
+build is missing.
 
 For a local VS Code dev container, the workspace folder is shared with the
 host, so `firmware-for-host/` is already in the same folder on your computer —
 open it in a host terminal. If the container is remote (for example GitHub
-Codespaces), right-click the folder in VS Code's Explorer and choose
-**Download...**, or make an archive first and download that:
-
-```sh
-tar -czf firmware-for-host.tar.gz firmware-for-host
-```
-
-Unzip it on the host before continuing.
+Codespaces), right-click `firmware-for-host.tar.gz` in VS Code's Explorer,
+choose **Download...**, and unpack it on the host before continuing.
 
 #### 2. Install esptool on the host
 
