@@ -33,6 +33,7 @@ static size_t uploadsWaiting();      // bbs/uploads.h
 // W for the SysOp: who is on, and a node number disconnects that caller. A typed screen (words), like a line door.
 static const char *NODE_PROMPT = "Node # to disconnect, or M <node|ALL> <text>, then ENTER (Q back, X main): ";
 static void nodeMonitor(Session &s, State back) {
+  if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // ENTER draws the monitor again: replace the old table, do not stack under it
   who(s);
   s.nodesBack = back; s.state = SYSOP_NODES; activity(s, "NODE MONITOR");
   prompt(s, NODE_PROMPT);
@@ -61,7 +62,9 @@ static uint16_t userListPages() {
   return visible ? (visible + USER_LIST_PAGE - 1) / USER_LIST_PAGE : 1;
 }
 static void userList(Session &s) {
-  s.state = USER_LIST; activity(s, "USER LIST"); uint16_t pages = showUserList(s);
+  s.state = USER_LIST; activity(s, "USER LIST");
+  if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // N/P/ENTER redraws replace the page, they do not stack under the old one
+  uint16_t pages = showUserList(s);
   notesOn(s, NK_SCREEN, "USERS");
   if (isSysop(s)) say(s, "[Z] User editor: levels, flags, limits and passwords");
   prompt(s, pages > 1 ? "N next, P previous, Q board: " : "Q returns to board: ");

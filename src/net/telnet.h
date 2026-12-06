@@ -160,6 +160,21 @@ static void telnetFeed(Session &s, const String &bytes, bool duringWindow) {
   if (duringWindow) { if (s.detectKeys.length() < 24) s.detectKeys += bytes; return; }
   input(s, bytes);
 }
+// "ESC[<row>;<col>R" -> the caller's screen. The board parks the cursor in the bottom right
+// corner before it asks (see the probe in tickTelnet), so the row and column it gets back are
+// the screen's height and width, and a fixed bar can go on the caller's own last row. A report
+// that is not a size at all leaves the board's own 24x80 model alone.
+static void telnetScreenSize(Session &s, const String &report) {
+  String digits[2];
+  int which = 0;
+  for (size_t i = 0; i < report.length() && which < 2; ++i) {
+    char c = report[i];
+    if (c >= '0' && c <= '9') digits[which] += c;
+    else if (c == ';' && digits[which].length()) ++which;
+  }
+  long rows = digits[0].toInt(), cols = digits[1].toInt();
+  setScreenSize(s, rows, cols);
+}
 // True when the byte belongs to an escape sequence the board asked the terminal about.
 static bool telnetProbeByte(Session &s, uint8_t b, bool duringWindow) {
   if (!s.probeIn) {
@@ -185,6 +200,10 @@ static bool telnetProbeByte(Session &s, uint8_t b, bool duringWindow) {
   if (b == 'R' || b == 'c') {  // the cursor position report, or a device attributes reply
     s.ansi = true;
     if (!s.terminal.length()) s.terminal = "probe";
+    if (b == 'R') {
+      telnetScreenSize(s, seq);   // probeBuf is already cleared at this point
+      trace("SCREEN_SIZE", String("node ") + s.node + " " + s.screenRows + "x" + s.screenCols);
+    }
     return true;
   }
   telnetFeed(s, seq, duringWindow);  // a cursor key: the reader wants it whole

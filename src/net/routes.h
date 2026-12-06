@@ -46,6 +46,13 @@ static void setSpeed(Session &s, long bps) {
   if (bps <= 0) s.cps = 0;
   else s.cps = constrain(bps, 300L, 115200L) / 10;
 }
+// What the browser page's terminal draws, "25;80": the page knows and the board cannot guess it.
+// A bar that stays put belongs on the caller's own last row (bbs/chat.h); until a line says
+// anything, the board's model of a screen is 24 rows by 80 columns.
+static void setSize(Session &s, const String &text) {
+  int cut = text.indexOf(';');
+  setScreenSize(s, (cut > 0 ? text.substring(0, cut) : text).toInt(), cut > 0 ? text.substring(cut + 1).toInt() : 0);
+}
 static WebRouteResponse webTerminalOutput(Session &s) {
   s.lastPoll = millis();
   WebRouteResponse response = s.output.length() && !s.wsClient
@@ -191,6 +198,7 @@ static WebRouteResponse webRoute(const WebRouteRequest &request) {
     Session *s = allocate(true);
     if (webArg(request, "t").length()) syncClock(webArg(request, "t"));
     if (!s) return webText(503, "text/plain", "All BBS nodes are busy");
+    if (webArg(request, "s").length()) setSize(*s, webArg(request, "s"));
     WebRouteResponse response = webText(200, "application/json", String("{\"node\":") + s->node + ",\"token\":\"" + s->token + "\"}");
     response.cacheControl = "no-store"; return response;
   }

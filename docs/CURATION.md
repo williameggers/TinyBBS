@@ -42,6 +42,8 @@ Keep original filenames and timestamps when practical. Prefer the original
 archive container. File descriptions are period metadata, not decoration:
 recognise FILE_ID.DIZ, DESC.SDI, DESCRIPT.ION, ZIP and ARJ, preserve CP437
 where possible, and keep generated modern data outside caller-facing screens.
+Store card art (`sd/BBS/ANSI`, `sd/BBS/BULLETINS`) as CP437, not UTF-8;
+`python3 tools/check-ansi-encoding.py` guards this before a card is prepared.
 
 ## FidoNet message history
 

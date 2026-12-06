@@ -72,7 +72,7 @@ static void onEspWsEvent(AsyncWebSocket *, AsyncWebSocketClient *client, AwsEven
     AwsFrameInfo *info = static_cast<AwsFrameInfo *>(arg);
     if (!info->final || info->index || info->len != length || info->opcode != WS_TEXT || !length || length > 1024) return;
     event.kind = static_cast<char>(data[0]);
-    if (event.kind != 'a' && event.kind != 'k' && event.kind != 'b' && event.kind != 'c') return;
+    if (event.kind != 'a' && event.kind != 'k' && event.kind != 'b' && event.kind != 'c' && event.kind != 'e') return;
     event.data = String(reinterpret_cast<const char *>(data) + 1, length - 1);
   } else return;
   xSemaphoreTake(espWsInboxMutex, portMAX_DELAY);
@@ -98,6 +98,7 @@ static void tickWebSocket() {
         if (event.kind == 'd') { session.wsClient = 0; trace("WS_DETACH", String("node ") + session.node); }
         else if (event.kind == 'b') setSpeed(session, event.data.toInt());
         else if (event.kind == 'c') syncClock(event.data);
+        else if (event.kind == 'e') setSize(session, event.data);
         else { session.lastPoll = millis(); if (session.state != GOODBYE) input(session, event.data); }
         break;
       }

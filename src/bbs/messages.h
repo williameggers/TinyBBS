@@ -140,6 +140,7 @@ static void messageArea(Session &s);
 // ---------- area list and area menu ---------------------------------------------
 static void areaList(Session &s) {
   s.state = JOIN_CONF; activity(s, "MESSAGE AREAS");
+  if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // a redraw replaces the list, it does not stack under the old one
   say(s, "\r\n\x1b[1;36mMESSAGE AREAS\x1b[0m");
   std::unique_ptr<AreaCount[]> counts(new AreaCount[256]);  // 2 KB: off the stack
   allAreaCounts(s, counts.get());

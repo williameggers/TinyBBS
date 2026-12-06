@@ -310,7 +310,7 @@ def main():
     walker.key("x"); expect(walker, "any key after the page", "Main Board Command")
     op.line("/R"); walker.seen = walker._read(0.6)
     expect(walker, "refusal arrives with the prompt drawn again", "busy", "Main Board Command")
-    walker.key("C"); expect(walker, "chat says how to leave", "Q leaves")
+    walker.key("C"); expect(walker, "chat bar says how to leave", "Q quit")
     op.key("C"); walker.line("hello from walker")
     op.seen = op._read(0.6); expect(op, "chat line arrives", "hello from walker")
     walker.line("QUIT"); expect(walker, "QUIT leaves chat", "Main Board Command")

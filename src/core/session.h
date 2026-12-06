@@ -94,6 +94,12 @@ struct Session {
   uint32_t msgId = 0, replyTo = 0;  // message being read; message being answered
   uint32_t msgEdit = 0;  // message being edited, 0 = writing a new one
   String draft; uint8_t draftLines = 0; bool pendingPrivate = false;  // line editor
+  // How tall and wide the caller's terminal is, so a fixed bar lands on their own last row
+  // (bbs/chat.h). Telnet answers the cursor report the board asks for on connect, the browser
+  // page says outright; 24 rows and 80 columns is the board's own model.
+  uint8_t screenRows = 24, screenCols = 80;
+  std::vector<String> chatNotes;  // bbs/chat.h: lines for this caller alone, above the prompt
+  uint16_t chatShown = 0;         // and, on a line that cannot redraw, the window lines it has seen
   // Paced output: write() -> pending (or the last job's `after`) -> output at
   // the line speed -> transport. Jobs stream files between them.
   String pending;
@@ -152,6 +158,14 @@ static String terminalText(const Session &s) {
   if (!s.ansi) return "plain";
   return s.charset == CHARSET_UTF8 ? "ansi utf8" : "ansi cp437";
 }
+// The caller's terminal size, once something tells us: 24 rows and 80 columns until then. The
+// numbers are clamped because what arrives is a report or a string from a client (net/telnet.h
+// asks with the connect probe, net/routes.h takes what the browser page says), and a fixed bar
+// is drawn on this screen's last row (bbs/chat.h).
+static void setScreenSize(Session &s, long rows, long cols) {
+  if (rows >= 12 && rows <= 60) s.screenRows = (uint8_t)rows;
+  if (cols >= 40 && cols <= 132) s.screenCols = (uint8_t)cols;
+}
 
 static void write(Session &s, const String &text) {
   String &dst = s.jobs.empty() ? s.pending : s.jobs.back().after;
@@ -161,9 +175,12 @@ static void write(Session &s, const String &text) {
 static void say(Session &s, const String &text = "") { write(s, text + "\r\n"); }
 static void prompt(Session &s, const String &text) { s.lastPrompt = text; write(s, text); }
 static void input(Session &s, const String &bytes);  // bbs/commands.h: a key or a whole line
+static void chatNote(Session &s, const String &text);  // bbs/chat.h: a line above the chat prompt
 // C7: a line that arrives on its own (a page, a SysOp message, the idle warning) goes on a line of
-// its own, and the prompt and what the caller had typed are drawn again under it.
+// its own, and the prompt and what the caller had typed are drawn again under it. A chat screen is
+// drawn as a whole page, so there the line goes above the prompt instead of onto the screen.
 static void timedLine(Session &s, const String &text) {
+  if (s.state == CHAT) { chatNote(s, text); return; }
   write(s, "\r\n" + text + "\r\n");
   if (s.state == READER || s.state == FILE_IMAGE || s.state == FILE_MUSIC || s.state == GOODBYE || s.state == DEAD || s.reader.playing) return;
   write(s, s.lastPrompt);

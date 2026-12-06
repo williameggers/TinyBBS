@@ -4,10 +4,10 @@
 
 // SysOp page: the SysOp answers with /A from any prompt, which pulls both
 // callers into node chat, or refuses with /R.
-static void enterChat(Session &s, const String &banner) {
+static void enterChat(Session &s) {
   if (s.duelNode) duelCancel(s, s.user.handle + " was called to chat");
   if (playingMud(s)) mudBroadcastRoom(s, s.user.handle + " is called away by the SysOp.");
-  startChat(s, banner);
+  startChat(s);
 }
 static void answerPage(Session &op, bool accept) {
   uint8_t node = op.pageNode; uint32_t uid = op.pageUser;
@@ -20,8 +20,9 @@ static void answerPage(Session &op, bool accept) {
     return;
   }
   event("SYSOP_CHAT", op.user.handle + " answered " + caller->user.handle);
-  enterChat(*caller, "\r\n\x1b[1;33m*** The SysOp breaks in: you are in chat with " + op.user.handle + ". Q returns to the board. ***\x1b[0m");
-  enterChat(op, "\r\n\x1b[1;33m*** Chat with " + caller->user.handle + " (node " + caller->node + "). Q returns to the board. ***\x1b[0m");
+  chatTell(op.user.handle + " breaks in to chat with " + caller->user.handle + " (node " + caller->node + "). Q returns to the board.");
+  enterChat(*caller);
+  enterChat(op);
 }
 
 // Bulletins from BULLETINS.INI that this caller may read, numbered from 1.
@@ -42,7 +43,7 @@ static void bulletinBack(Session &s) { if (bulletinCount(s) > 1) bulletinMenu(s)
 static void openBulletin(Session &s, const Bulletin &b) {
   Reader &r = s.reader;
   r = Reader();
-  r.title = clean(b.title, 24); r.onQuit = bulletinBack; r.utf8 = true;
+  r.title = clean(b.title, 24); r.onQuit = bulletinBack;
   String path = b.path;
   bool ansiFile = path.length() && s.ansi;
   if (path.length() && !s.ansi) {
@@ -53,6 +54,10 @@ static void openBulletin(Session &s, const Bulletin &b) {
   if (path.length() && sdReady) f = SD_MMC.open(path, FILE_READ);
   if (f && !f.isDirectory() && f.size()) {
     r.path = path; r.start = 0; r.end = f.size();
+    // Card art is CP437; sniff like the file viewer does, so a UTF-8 file a SysOp drops still draws.
+    uint8_t sample[768];
+    size_t got = f.read(sample, sizeof(sample));
+    r.utf8 = sampleUtf8(sample, got);
     f.close();
     if (ansiFile) { r.kind = READER_ANSI; renderAnsi(r); }
     else { r.kind = READER_TEXT; r.crop = true; indexText(r); }
@@ -73,6 +78,7 @@ static void bulletinMenu(Session &s) {
   uint32_t count = bulletinCount(s);
   if (!count) { say(s, "No bulletins tonight."); s.state = BULLETIN; prompt(s, "Press any key: "); return; }
   if (count == 1) { openBulletin(s, *visibleBulletin(s, 1)); return; }
+  if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // ENTER and the ? help redraw the menu: one list, not a stack of them
   say(s, "\r\n\x1b[1;36mBULLETINS\x1b[0m");
   for (uint32_t i = 1; i <= count; ++i) say(s, "\x1b[1;33m[" + String(i) + "]\x1b[0m " + visibleBulletin(s, i)->title);
   s.state = BULLETIN_LIST;
@@ -113,7 +119,7 @@ static bool mainCommand(Session &s, String &line, const String &cmd) {
     else if (cmd == "L" && onelinerCap) { onelinerWall(s); }
     else if (cmd == "M") { messageArea(s); }
     else if (cmd == "N") { readNew(s); }
-    else if (cmd == "C") { startChat(s, "\x1b[1;33mMulti-Node Chat. Type and press ENTER to talk. Q leaves.\x1b[0m"); }
+    else if (cmd == "C") { startChat(s); }
     else if (cmd == "J" && severalAreas(s.user)) { areaList(s); }
     else if (cmd == "O" && sysopOnline(s)) { pageSysop(s); }
     else if (cmd == "S") { systemInfo(s); }

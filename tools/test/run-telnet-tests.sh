@@ -42,4 +42,6 @@ run "late cursor report" "$((base + 2))" python3 tools/test/keys_check.py $((bas
 run "telnet walk, UTF-8 line" "$((base + 4))" python3 tools/test/telnet_walk.py 127.0.0.1 $((base + 4)) --terminal=utf8
 run "telnet walk, CP437 line (SyncTERM's default)" "$((base + 6))" python3 tools/test/telnet_walk.py 127.0.0.1 $((base + 6)) --terminal=cp437
 run "telnet walk, plain line" "$((base + 8))" python3 tools/test/telnet_walk.py 127.0.0.1 $((base + 8)) --terminal=plain
+run "chat bar, 24-row ANSI-BBS screen" "$((base + 10))" python3 tools/test/chat_bar_check.py 127.0.0.1 $((base + 10)) --rows=24
+run "chat bar, 25-row UTF-8 screen" "$((base + 12))" python3 tools/test/chat_bar_check.py 127.0.0.1 $((base + 12)) --rows=25 --page=utf8
 echo "All Telnet checks passed. Logs: $logs"

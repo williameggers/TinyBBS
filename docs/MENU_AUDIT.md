@@ -108,9 +108,17 @@ main menu).
 
 ## Chat
 
+The board keeps the last chat lines in RAM (`bbs/chat.h`) and draws a chat screen as a whole
+page: the lines, then any line the caller alone was told, then the prompt, then the bar on the
+caller's last row. Nothing leans on a scroll region or on saving the cursor, because an
+ANSI-BBS terminal such as SyncTERM's ANSI filter has neither: the bar used to walk off the
+screen a row at a time. The caller's screen height comes from the terminal — the cursor report
+Telnet asks for on connect, and what the browser page says outright — and the board's own
+model of 24 rows and 80 columns until then.
+
 | Screen | Kind | Keys | Notes |
 | --- | --- | --- | --- |
-| Node chat | line | type to talk; a lone Q, QUIT, EXIT or /Q leaves; /W; /H for the SysOp | A lone Q acts at once. The bar on the last row says `Q quit`. |
+| Node chat | line | type to talk; a lone Q, QUIT, EXIT or /Q leaves; /W; /H for the SysOp | A lone Q acts at once. The bar on the caller's own last row says `Q quit`; the page is redrawn for every line, so no scroll region or saved cursor is needed. Your own line reads `[HANDLE] text` like everyone else's, and `/W` answers on the line above the prompt. |
 
 ## One-liners (only with `oneliners=` above 0)
 

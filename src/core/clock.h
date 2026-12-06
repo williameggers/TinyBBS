@@ -3,25 +3,29 @@
 // CLOCK.DAT so it carries on after a power cut, and optionally pulled forward
 // to a browser caller's evening (clock_sync=browser) or set from a platform
 // system clock (clock_sync=system). Both sources are shifted into epoch='s
-// 28-year calendar era, keeping the BBS in the 1990s with matching weekdays.
+// calendar era in steps of clock_era_years= years (default 28), keeping the
+// BBS in the 1990s with matching weekdays. 0 turns the shift off.
 // Part of the single TinyBBS translation unit: included in order from main.cpp.
 
 static constexpr const char *CLOCK_FILE = "/BBS/DATA/STATE/CLOCK.DAT";
 static String clockEpoch;          // epoch= text the running clock was started from
 static bool clockSyncBrowser = false;
 static bool clockSyncSystem = false;
+static uint8_t clockEraYears = 28; // clock_era_years= in SYSTEM.INI, set by loadSettings(); 0 = no shift
 static uint32_t clockSavedAt = 0;  // millis() of the last save
 static uint32_t clockSystemAt = 0; // millis() of the last system-clock check
 
-// Map a real calendar timestamp into the 28-year era chosen by epoch=. The
-// Gregorian weekday pattern repeats on that interval for the dates TinyBBS
-// supports, so 2026 becomes 1998 without changing its weekday.
+// Map a real calendar timestamp into the era chosen by epoch=, in steps of
+// clock_era_years= years. The 28-year default repeats the Gregorian weekday
+// pattern for the dates TinyBBS supports, so 2026 becomes 1998 without
+// changing its weekday; 0 passes real time through unshifted.
 static uint32_t clockEpochEra(uint32_t t) {
+  if (!clockEraYears) return t;
   int y, eraYear; unsigned m, d;
   civilFromDays(t / 86400, y, m, d);
   civilFromDays(parseClock(clockEpoch) / 86400, eraYear, m, d);
   civilFromDays(t / 86400, y, m, d);
-  int shift = (int)lroundf((y - eraYear) / 28.0f) * 28;
+  int shift = (int)lroundf((y - eraYear) / (float)clockEraYears) * clockEraYears;
   if (y - shift < 1970) return 0;
   return (uint32_t)daysFromCivil(y - shift, m, d) * 86400UL + t % 86400;
 }
@@ -82,8 +86,9 @@ static void tickClock() {
   if (millis() - clockSavedAt >= 60000) saveClock();
 }
 // A browser caller's local time, "YYYY-MM-DD HH:MM:SS". It is moved back in
-// steps of 28 years, because the calendar repeats every 28 years: 2026 becomes
-// 1998 and the weekday still matches. The clock only ever moves forward.
+// steps of clock_era_years= (default 28, because the calendar repeats every
+// 28 years: 2026 becomes 1998 and the weekday still matches). The clock only
+// ever moves forward.
 static void syncClock(const String &phone) {
   if (!clockSyncBrowser) return;
   uint32_t t = parseClock(phone);

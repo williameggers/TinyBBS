@@ -160,7 +160,7 @@ P1 to P50, as it stands in TinyBBS. "Not needed" items are Last Caller story
 | P28 | Sign-up in a door logs in at once | Not needed: N)ew already logs in at once |
 | P29 | A door's yes or no is one key | Ported (Legend arena offer) |
 | P30 | Snake prompt says no ENTER | Not needed (no Snake) |
-| P31 | Chat echo order after a fast reply | Not changed: no scripted replies here; a SysOp reply clears the line and draws the prompt again (`broadcastChat`) |
+| P31 | Chat echo order after a fast reply | Changed here: no scripted replies, and a chat screen is a redrawn page (`chatRefresh`), so every line - the caller's own included - lands in the window above the bar |
 | P33, P34, P35, P37, P42 | Crew accounts, manifest notebook, story notes and their lint | Not needed (HALCYON) |
 | P39 | Notes table, collect on show | Ported: `/BBS/CONFIG/NOTES.INI`, `src/core/notes.h`; does nothing without the file |
 | P40 | Notebook screens | Ported: `src/bbs/notebook.h`, K on the main menu; no scene list or logins page (no scenes or crew logins here) |

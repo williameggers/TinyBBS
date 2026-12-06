@@ -93,6 +93,7 @@ static String loadSettings() {
   String epoch;
   String clockSync;
   onelinerCap = 10;  // core/oneliners.h: oneliners= below, 0 turns the wall off
+  clockEraYears = 28;  // core/clock.h: clock_era_years= below, 0 turns the shift off
   if (iniLoad("/BBS/CONFIG/SYSTEM.INI", ini)) {
     b.name = iniGet(ini, "SYSTEM", "name", b.name);
     b.shortName = up(iniGet(ini, "SYSTEM", "short_name"));
@@ -115,6 +116,13 @@ static String loadSettings() {
     b.goodbye = boardPath(iniGet(ini, "SYSTEM", "goodbye"), b.goodbye);
     epoch = iniGet(ini, "SYSTEM", "epoch");
     clockSync = up(iniGet(ini, "SYSTEM", "clock_sync"));
+    // The shift step for both sync modes. Empty or a word falls back to 28;
+    // an explicit 0 lets synced time through unshifted.
+    String era = iniGet(ini, "SYSTEM", "clock_era_years", "28");
+    era.trim();
+    long eraYears = era.toInt();
+    if (!era.length() || (!eraYears && era != "0")) eraYears = 28;
+    clockEraYears = (uint8_t)constrain(eraYears, 0L, 99L);
     // What a Telnet line is drawn in. auto asks the terminal (net/telnet.h); the two names skip
     // the asking and send that page to every Telnet caller.
     String charset = up(iniGet(ini, "SYSTEM", "telnet_charset", "auto"));
@@ -176,7 +184,10 @@ static String loadSettings() {
   String history = loadHistory();
   String notebook = loadNotes();
   String wall = loadOneliners();
-  String syncDetail = clockSyncBrowser ? " (browser sync)" : (clockSyncSystem ? " (system sync)" : "");
+  String eraDetail = clockEraYears == 28 ? String()
+                     : clockEraYears ? ", " + String(clockEraYears) + "-year era" : ", no shift";
+  String syncDetail = clockSyncBrowser ? " (browser sync" + eraDetail + ")"
+                      : (clockSyncSystem ? " (system sync" + eraDetail + ")" : "");
   return areas + ", " + history + ", wall " + wall + ", clock " + clock + syncDetail + ", " + String(board.conferences.size()) + " conferences, " + board.bulletins.size() + " bulletins, " +
          board.maxNodes + " nodes, " + (board.baud ? String(board.baud) + " baud" : String("no speed limit")) + ", " + notebook +
          ", telnet " + (b.telnetCharset == TELNET_CP437 ? "cp437" : (b.telnetCharset == TELNET_UTF8 ? "utf8" : "asked"));

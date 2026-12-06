@@ -50,8 +50,9 @@ The process logs the settings summary then ticks the BBS every two milliseconds
 under `BbsLock`.
 
 For the server's configured local time, set `clock_sync=system` in that server copy's
-`BBS/CONFIG/SYSTEM.INI`. It follows the host clock but shifts it by 28-year
-steps into the `epoch=` era, preserving the 1990s date and matching weekday.
+`BBS/CONFIG/SYSTEM.INI`. It follows the host clock but shifts it by
+`clock_era_years` steps (default 28) into the `epoch=` era, preserving the
+1990s date and matching weekday; `0` keeps the real date.
 The repository's stick configuration remains `clock_sync=browser`.
 
 To test Telnet on a disposable copy, add `--telnet 127.0.0.1:2323`, then run

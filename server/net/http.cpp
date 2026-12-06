@@ -150,7 +150,7 @@ static void wsReady(mg_connection *connection, void *data) {
 static int wsData(mg_connection *connection, int bits, char *data, size_t length, void *opaque) {
   auto *impl = static_cast<ServerHttp::Impl *>(opaque);
   if ((bits & 0x0f) != MG_WEBSOCKET_OPCODE_TEXT || !length || length > 1024) return 1;
-  char kind = data[0]; if (kind != 'a' && kind != 'k' && kind != 'b' && kind != 'c') return 1;
+  char kind = data[0]; if (kind != 'a' && kind != 'k' && kind != 'b' && kind != 'c' && kind != 'e') return 1;
   std::lock_guard<std::mutex> lock(impl->mutex); auto it = impl->clientIds.find(connection);
   if (it != impl->clientIds.end() && impl->inbox.size() < 64) impl->inbox.push_back({it->second, kind, String(data + 1, length - 1)});
   return 1;
@@ -185,7 +185,7 @@ void ServerHttp::tickWebSocket() {
       if (event.kind == 'a') { int colon = event.data.indexOf(':'); Session *s = colon > 0 ? webSession(event.data.substring(0, colon).toInt(), event.data.substring(colon + 1)) : nullptr;
         if (!s) { hangups.push_back(event.client); continue; } if (s->wsClient && s->wsClient != event.client) hangups.push_back(s->wsClient);
         s->wsClient = event.client; s->wsSecret = -1; s->wsStream = -1; s->lastPoll = millis(); trace("WS_ATTACH", String("node ") + s->node);
-      } else for (auto &s : sessions) if (s.used && s.wsClient == event.client) { if (event.kind == 'd') { s.wsClient = 0; trace("WS_DETACH", String("node ") + s.node); } else if (event.kind == 'b') setSpeed(s, event.data.toInt()); else if (event.kind == 'c') syncClock(event.data); else { s.lastPoll = millis(); if (s.state != GOODBYE) input(s, event.data); } break; }
+      } else for (auto &s : sessions) if (s.used && s.wsClient == event.client) { if (event.kind == 'd') { s.wsClient = 0; trace("WS_DETACH", String("node ") + s.node); } else if (event.kind == 'b') setSpeed(s, event.data.toInt()); else if (event.kind == 'c') syncClock(event.data); else if (event.kind == 'e') setSize(s, event.data); else { s.lastPoll = millis(); if (s.state != GOODBYE) input(s, event.data); } break; }
     }
     uint32_t now = millis(); for (auto &s : sessions) { if (!s.used || !s.wsClient) continue; if (!clients.count(s.wsClient)) { s.wsClient = 0; continue; } s.lastPoll = now;
       if (s.wsSecret != (int8_t)s.hideInput) { outgoing.push_back({s.wsClient, s.hideInput ? "p1" : "p0"}); s.wsSecret = s.hideInput; }

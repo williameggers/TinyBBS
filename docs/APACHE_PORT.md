@@ -128,9 +128,9 @@ an existing user from a copied card works, which proves the hashes match.
 - The WebSocket queue (keys in, frames out) works as in `src/net/web.h`:
   socket events only queue, the loop applies them under the lock.
 - Clock: `clock_sync=browser` keeps working. `clock_sync=system` follows the
-  host's configured local clock in the same 28-year `epoch=` era (so it keeps
-  the BBS in the 1990s with matching weekdays); it is a core setting, not a
-  server-only path.
+  host's configured local clock in the same `epoch=` era, shifted by
+  `clock_era_years` steps (default 28, so it keeps the BBS in the 1990s with
+  matching weekdays); it is a core setting, not a server-only path.
 - Node count: `MAX_NODES` is a compile-time array size. Make the array size a
   constant per platform (8 on the ESP32, 32 on the server) and keep
   `max_nodes` in `SYSTEM.INI` as the limit callers see.

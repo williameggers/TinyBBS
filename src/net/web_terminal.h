@@ -265,6 +265,9 @@ function render(data){
         if(end<0){partial=data.slice(start);break;}
         downloadLink(data.slice(i,end));i=end+1;
       }
+      // Two-byte escapes: the cursor save and restore a hint bar is drawn with.
+      else if(kind==='s')saved=[x,y];
+      else if(kind==='u')move(...saved);
     }else if(ch==='\r')move(0,y);
     else if(ch==='\n'){wrap=false;down();}
     else if(ch==='\b')move(x-1,y);
@@ -346,6 +349,7 @@ function openSocket(){
     s.send('a'+node+':'+token);
     s.send('b'+speed);
     s.send('c'+localTime());
+    s.send('e'+rows+';'+cols);   // what this terminal draws: the board puts its bar on the last row
     sockReady=true;sockTries=0;clearTimeout(timer);lastOk=Date.now();
     carrier.textContent=connectText();
     if(!busy)flushPending();
@@ -372,7 +376,7 @@ function saveScreen(){
   saveTimer=setTimeout(()=>{
     saveTimer=0;if(!connected)return;
     const rows=screen.map(line=>[line.map(c=>c.ch).join(''),line.map(c=>(c.ink*16+c.paper).toString(16).padStart(2,'0')).join('')]);
-    store('tinybbs.screen',{rows,x,y,fg,bg,bright,reverse});
+    store('tinybbs.screen',{rows,x,y,fg,bg,bright,reverse,rt:regionTop,rb:regionBottom});
   },700);
 }
 function restoreScreen(){
@@ -380,6 +384,8 @@ function restoreScreen(){
   if(!s||!Array.isArray(s.rows)||s.rows.length!==rows)return;
   screen=s.rows.map(([chars,attrs])=>Array.from({length:cols},(_,i)=>{let a=parseInt(attrs.substr(i*2,2),16);if(Number.isNaN(a))a=0x70;return {ch:chars[i]||' ',ink:a>>4,paper:a&15};}));
   ({x,y,fg,bg,bright,reverse}=s);
+  // A scroll region the board set belongs to the screen it is drawn on: keep it across a reload.
+  if(Number.isInteger(s.rt)&&Number.isInteger(s.rb)&&s.rt<s.rb&&s.rb<rows){regionTop=s.rt;regionBottom=s.rb;}
 }
 function attach(){
   connected=true;failures=0;sockTries=0;held=[];lastOk=Date.now();
@@ -466,7 +472,7 @@ function submit(){
 dial.onclick=async()=>{
   dial.disabled=true;
   try{
-    const response=await request('/api/connect',{method:'POST',body:new URLSearchParams({t:localTime()})});
+    const response=await request('/api/connect',{method:'POST',body:new URLSearchParams({t:localTime(),s:rows+';'+cols})});
     if(response.status!==200){lost(response.status===503?BRAND+' // ALL NODES BUSY':BRAND+' // NO CARRIER');return;}
     ({node,token}=JSON.parse(response.text));
     clear();move(0,0);regionTop=0;regionBottom=rows-1;partial='';fg=7;bg=0;bright=reverse=secret=false;

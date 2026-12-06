@@ -160,10 +160,11 @@ buffer.
   it is dropped; a word that arrives in one go is still read as a word.
 - **Browser** loads one page from flash. It draws an 80x25 terminal on a
   640x400 canvas with 8x16 cells, the 16-colour DOS palette and an ANSI
-  parser in JavaScript. `POST /api/connect` returns a node number and a
+  parser in JavaScript, and tells the board that size so a bar lands on its
+  own last row. `POST /api/connect` returns a node number and a
   random token. The carrier is then a WebSocket at `/ws`, with one-letter
-  frames: keys, output, password masking, the modem speed and the phone's
-  clock. If the socket fails, the page falls back to HTTP polling
+  frames: keys, output, password masking, the modem speed, the screen size and
+  the phone's clock. If the socket fails, the page falls back to HTTP polling
   (`/api/out`, `/api/in`). Node and token are kept in `sessionStorage`, so a
   reload or a dropped WiFi rejoins the node until the three-minute carrier
   timeout.
@@ -204,17 +205,19 @@ can open it on a PC.
   one. The board clock starts from a 1990s date in `SYSTEM.INI`, only runs
   while the stick has power, and is saved to `DATA/STATE/CLOCK.DAT` once a
   minute. With `clock_sync=browser` it is pulled forward to a browser
-  caller's local time, moved back in steps of 28 years, because the calendar
-  repeats every 28 years and the weekday then still matches. It never runs
-  backwards.
+  caller's local time, moved back in steps of `clock_era_years` (default 28,
+  because the calendar repeats every 28 years and the weekday then still
+  matches; 0 leaves the date unshifted). It never runs backwards.
 - ANSI screens, bulletins, menus, config and the modem sound are all files
   on the card. Change the look without reflashing.
 - The firmware creates its runtime folders if they are missing. It never
   formats the card.
 
-Archive ANSI is CP437. The server converts it to UTF-8 for both transports,
-so box drawing and shading survive in a modern Telnet client and in the
-browser.
+Archive ANSI is CP437, and so is the board's own art under `ANSI/` and
+`BULLETINS/`: the card is DOS material, edited byte for byte. The server
+detects either code page and converts to the caller's, so box drawing and
+shading survive in a modern Telnet client and in the browser.
+`python3 tools/check-ansi-encoding.py` flags card art that was saved as UTF-8.
 
 ### File areas
 

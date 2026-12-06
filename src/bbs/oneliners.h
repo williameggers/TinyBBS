@@ -31,6 +31,7 @@ static const char *ONELINER_PROMPT = "One-liner command? ";
 static void onelinerWall(Session &s) {
   s.state = ONELINER; s.onelinerKill = 0;
   activity(s, "ONE-LINERS");
+  if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // ONELINERS.ANS carries no CLS: redraws must start clean
   art(s, "/BBS/ANSI/MENUS/ONELINERS.ANS", "\r\n\x1b[1;36m  " + shortName() + " // ONE-LINERS\x1b[0m");
   if (oneliners.empty()) say(s, "  \x1b[0;36mThe wall is empty. W writes the first one.\x1b[0m");
   for (size_t i = 0; i < oneliners.size(); ++i) {
