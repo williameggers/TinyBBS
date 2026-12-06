@@ -39,15 +39,17 @@ CODEC = {"utf8": "utf-8", "cp437": "cp437", "plain": "utf-8"}
 
 
 def terminal_art(caller, step):
-    """The welcome art, as the bytes this terminal was sent: the code page has to be right."""
+    """The welcome art, as the bytes this terminal was sent: the code page has to be right, and
+    the picture's own escape sequences have to still be there (the card is CP437, and mapping ESC
+    through the DOS table would send an arrow glyph and leave the sequence as visible text)."""
     raw = caller.raw[caller.artFrom:]   # past the probe, which is not the board's doing
     utf, cp = raw.count(BLOCK_UTF8), raw.count(BLOCK_CP437)
     if TERMINAL == "cp437":
-        ok = cp > 100 and utf == 0
+        ok = cp > 100 and utf == 0 and b"\x1b[" in raw
     elif TERMINAL == "plain":
         ok = cp == 0 and utf == 0 and b"\x1b[" not in raw
     else:
-        ok = utf > 100 and cp == 0
+        ok = utf > 100 and cp == 0 and b"\x1b[" in raw
     if not ok:
         failures.append(f"{caller.name}: {step}: art {utf} utf8 / {cp} cp437 blocks, escapes {b'\x1b[' in raw}")
         print(f"FAIL {caller.name}: {step}: art {utf} utf8 / {cp} cp437 blocks, escapes {b'\x1b[' in raw}")
@@ -310,7 +312,7 @@ def main():
     walker.key("x"); expect(walker, "any key after the page", "Main Board Command")
     op.line("/R"); walker.seen = walker._read(0.6)
     expect(walker, "refusal arrives with the prompt drawn again", "busy", "Main Board Command")
-    walker.key("C"); expect(walker, "chat bar says how to leave", "Q quit")
+    walker.key("C"); expect(walker, "chat bar says how to leave", "Q quit" if TERMINAL != "plain" else "Q leaves")
     op.key("C"); walker.line("hello from walker")
     op.seen = op._read(0.6); expect(op, "chat line arrives", "hello from walker")
     walker.line("QUIT"); expect(walker, "QUIT leaves chat", "Main Board Command")

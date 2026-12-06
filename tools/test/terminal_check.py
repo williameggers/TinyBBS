@@ -5,10 +5,14 @@
         --http 127.0.0.1:18472 --telnet 127.0.0.1:12372 &
     python3 tools/test/terminal_check.py 127.0.0.1 12372
 
-Four pretend callers on one board: a SyncTERM that names itself ANSI, a PuTTY that names
-itself, a client that answers the RFC 2066 charset with UTF-8, and one that says nothing at all
-(netcat) and is then asked - and answers "plain text". It prints which code page the welcome art
-arrived in and whether escapes were stripped. Exit code 0 = every case got what it should.
+Six pretend callers on one board: a SyncTERM that names itself ANSI, a PuTTY that names itself (a
+name is no code page, so the board asks - a PuTTY that also answers the cursor probe is detected
+without the question, which is what the next two cases try), a client that answers the RFC 2066
+charset with UTF-8, two that only answer the cursor probe - one of which folds the byte order mark
+to zero width (a UTF-8 screen, detected without asking) and one of which draws it as three glyphs
+(the question stands) - and one that says nothing at all (netcat) and is then asked, answering
+"plain text". It prints which code page the welcome art arrived in and whether escapes were
+stripped. Exit code 0 = every case got what it should.
 """
 import re
 import socket
@@ -29,6 +33,21 @@ class Line:
         self.sock.setblocking(False)
         self.raw = bytearray()   # everything after the negotiation, byte for byte
         self.replies = []
+        self.reports = 0         # cursor reports answered (the mark probe sends two questions)
+
+    def _reports(self):
+        """Answer the board's cursor probe: the first report is the size from the bottom right
+        corner, the second where the byte order mark left the cursor. A UTF-8 screen folds the
+        mark into one zero-width glyph and stays in column 1; a DOS screen draws three."""
+        if self.kind not in ("probe-utf8", "probe-cp437"):
+            return
+        while self.reports < self.raw.count(b"\x1b[6n"):
+            self.reports += 1
+            col = 80 if self.reports == 1 else (1 if self.kind == "probe-utf8" else 4)
+            try:
+                self.sock.send(("\x1b[24;%dR" % col).encode())
+            except OSError:
+                return
 
     def read(self, quiet=0.4, limit=4.0):
         start = last = time.time()
@@ -70,6 +89,7 @@ class Line:
             keep.append(b)
             i += 1
         self.raw = keep
+        self._reports()
 
     def _negotiate(self, cmd, option):
         if cmd in (DO, WILL):
@@ -126,7 +146,8 @@ def main():
     host = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
     port = int(sys.argv[2]) if len(sys.argv) > 2 else 12372
     results = []
-    for kind, want in (("sync", "cp437"), ("putty", "utf8"), ("charset-utf8", "utf8"), ("silent", "asked")):
+    for kind, want in (("sync", "cp437"), ("putty", "asked"), ("charset-utf8", "utf8"),
+                       ("probe-utf8", "utf8"), ("probe-cp437", "asked"), ("silent", "asked")):
         line = Line(host, port, kind)
         line.read()
         time.sleep(0.6)      # let the answer and any follow-up screen arrive
@@ -134,6 +155,16 @@ def main():
         asked = sorted({item[1] for item in line.replies if len(item) > 1 and item[1] in (24, 42)})
         print(f"  the board asked about options: {asked}")
         results.append(report(kind, bytes(line.raw), want))
+        if kind == "putty":  # a name is not a code page: the board asks (a ProTerm of a report would not)
+            mark = line.here()
+            line.send("2")
+            line.read()
+            results.append(report("putty (answered 2: UTF-8)", bytes(line.raw[mark:]), "utf8"))
+        if kind == "probe-cp437":  # the mark drew three glyphs: still asked, ENTER-style answer is 1
+            mark = line.here()
+            line.send("1")
+            line.read()
+            results.append(report("probe-cp437 (answered 1: DOS page)", bytes(line.raw[mark:]), "cp437"))
         if kind == "silent":  # the board asked what this terminal draws: say plain text
             mark = line.here()
             line.send("3")

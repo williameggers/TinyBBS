@@ -14,6 +14,9 @@
 //   body ... up to the next #MSG line
 //
 // Lines starting with ; before the first #MSG are comments.
+// Code page: the seed writes DOS text (tools/fidonet-seed.py, CP437), but a file made by hand is
+// likely UTF-8. Each file is sniffed once at index (the same sampleUtf8 the card art uses) and
+// its headers and bodies are turned into the core's UTF-8 from there.
 // Part of the single TinyBBS translation unit: included in order from main.cpp.
 
 static constexpr const char *HISTORY_ROOT = "/BBS/MSGBASE";
@@ -33,6 +36,7 @@ static char *historyText = nullptr;
 static uint32_t historyTextLen = 0, historyTextCap = 0;
 static std::vector<String> historyFiles;  // path of each file
 static std::vector<String> historyEchoes; // echo name of each file (its name without .TXT)
+static std::vector<uint8_t> historyUtf8;  // per file: its high bytes are UTF-8, not the DOS page
 
 static bool isHistory(uint32_t id) { return id >= HISTORY_BASE; }
 // Sort key: history first (in file order), then callers' posts by id.
@@ -83,10 +87,34 @@ static void historyHeader(const HistoryMsg &h, String &from, String &to, String 
   when = p;
 }
 
+// ---------- one file ----------------------------------------------------------------------
+// What code page a history file speaks, from its head — the same sniff as the card art in
+// core/stream.h. An unreadable or empty file reads as UTF-8: there is nothing to convert.
+static bool fileIsUtf8(const String &path) {
+  File f = SD_MMC.open(path, FILE_READ);
+  if (!f) return true;
+  uint8_t head[768];
+  int got = f.read(head, sizeof(head));
+  f.close();
+  return got > 0 ? sampleUtf8(head, (size_t)got) : true;
+}
+// A header field from a CP437 file, as the core's UTF-8. Only the high bytes are the DOS page;
+// the control bytes below 0x20 are dropped by clean() either way, and the printable ASCII is
+// shared by both code pages.
+static String historyField(const String &raw, bool utf8) {
+  if (utf8) return raw;
+  String out;
+  for (size_t i = 0; i < raw.length(); ++i) {
+    uint8_t c = (uint8_t)raw[i];
+    if (c >= 0x80) appendDosGlyph(out, c); else out += (char)c;
+  }
+  return out;
+}
 // One file: scanned in 2 KB blocks, a line at a time.
 static void indexHistoryFile(const String &path, uint8_t conference, uint16_t fileNo) {
   File f = SD_MMC.open(path, FILE_READ);
   if (!f) return;
+  const bool utf8 = fileNo < historyUtf8.size() && historyUtf8[fileNo];
   const uint32_t first = historyCount;
   static uint8_t buf[2048];  // static: RELOAD can run on the web server's small stack
   size_t len = 0, pos = 0;
@@ -123,9 +151,11 @@ static void indexHistoryFile(const String &path, uint8_t conference, uint16_t fi
       cur = HistoryMsg{};
     } else if (have && inHead) {
       if (!line.length()) { inHead = false; cur.bodyAt = nextAt; }
-      else if (line.startsWith("From:")) { from = line.substring(5); from.trim(); from = clean(from, 30); }
-      else if (line.startsWith("To:")) { to = line.substring(3); to.trim(); to = clean(to, 30); }
-      else if (line.startsWith("Subject:")) { subject = line.substring(8); subject.trim(); subject = subject.substring(0, 60); }
+      // Trim and cut in the file's own code page first: on a CP437 line that is one glyph per
+      // byte, so a field cap never splits a glyph. The UTF-8 expansion goes in last.
+      else if (line.startsWith("From:")) { from = line.substring(5); from.trim(); from = historyField(clean(from, 30), utf8); }
+      else if (line.startsWith("To:")) { to = line.substring(3); to.trim(); to = historyField(clean(to, 30), utf8); }
+      else if (line.startsWith("Subject:")) { subject = line.substring(8); subject.trim(); subject = historyField(subject.substring(0, 60), utf8); }
       else if (line.startsWith("Date:")) { when = line.substring(5); when.trim(); when = when.substring(0, 16); }
       else if (line.startsWith("Reply:")) reply = strtoul(line.substring(6).c_str(), nullptr, 10);
     }
@@ -140,7 +170,7 @@ static void indexHistoryFile(const String &path, uint8_t conference, uint16_t fi
 // Called from loadSettings(): at boot and on RELOAD.
 static String loadHistory() {
   historyCount = 0; historyTextLen = 0;
-  historyFiles.clear(); historyEchoes.clear();
+  historyFiles.clear(); historyEchoes.clear(); historyUtf8.clear();
   if (!sdReady || !bigMemory()) return "no message history";
   File root = SD_MMC.open(HISTORY_ROOT);
   if (!root || !root.isDirectory()) return "no message history";
@@ -171,6 +201,7 @@ static String loadHistory() {
       if (historyFiles.size() >= 1000) break;
       historyFiles.push_back(dir + "/" + name);
       historyEchoes.push_back(up(name.substring(0, name.length() - 4)));
+      historyUtf8.push_back(fileIsUtf8(historyFiles.back()) ? 1 : 0);
       indexHistoryFile(dir + "/" + name, (uint8_t)d.first, historyFiles.size() - 1);
     }
   }
@@ -189,10 +220,11 @@ static String historyBody(uint32_t id) {
   f.close();
   String out;
   out.reserve(len);
+  const bool utf8 = h.file < historyUtf8.size() && historyUtf8[h.file];
   for (uint32_t i = 0; i < len; ++i) {
     uint8_t c = buf[i];
     if (c == '\r') continue;
-    if (c >= 0x80) appendDosGlyph(out, c);  // the files are DOS text
+    if (c >= 0x80) { if (utf8) out += (char)c; else appendDosGlyph(out, c); }  // DOS text becomes screen glyphs
     else if (c == '\n' || c == '\t' || c >= 0x20) out += (char)c;
   }
   while (out.endsWith("\n")) out.remove(out.length() - 1);

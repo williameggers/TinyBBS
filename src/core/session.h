@@ -128,6 +128,7 @@ struct Session {
   // client that will not tell us anything, so it is dropped.
   uint8_t sbOpt = 0, sbLen = 0; char sb[40] = {0};
   uint8_t probeIn = 0;  // the escape probe's answer, tracked across bytes
+  uint8_t probeReports = 0;  // cursor reports answered: the screen size, then the code page test
   String probeBuf;      // the sequence so far, so a cursor key can be handed back to the reader
   String detectKeys;    // keys typed during the window: they belong to the first screen
   // A UTF-8 key that arrives one byte at a time, so the line editor sees whole glyphs.

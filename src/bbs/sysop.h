@@ -3,15 +3,13 @@
 // Part of the single TinyBBS translation unit: included in order from main.cpp.
 
 // The WHO table as screen rows: the pager for a caller, say() for the SysOp's node monitor.
+// The terminal this line speaks is in the TERMINAL event-log line, not in a WHO column.
 static void whoRows(Session &s, std::vector<String> &out) {
-  out.push_back("\x1b[1;36mNode  User             Draws       Activity\x1b[0m");
+  out.push_back("\x1b[1;36mNode  User             Activity\x1b[0m");
   for (auto &n : sessions) if (n.used && n.state != DEAD) {
     String h = n.user.handle.length() ? n.user.handle : String("(logging in)");
-    // What this line's terminal was found to speak: a caller whose art looks wrong can be
-    // helped from this screen instead of by guessing.
-    String how = n.detecting ? String("asking...") : terminalText(n);   // a line still finding out
     char row[120];
-    snprintf(row, sizeof(row), "%-5u %-16s %-11s %s", n.node, h.c_str(), how.c_str(), n.activity.c_str());
+    snprintf(row, sizeof(row), "%-5u %-16s %s", n.node, h.c_str(), n.activity.c_str());
     out.push_back(row);
   }
 }

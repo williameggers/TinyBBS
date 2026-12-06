@@ -161,9 +161,14 @@ static void detectAnswer(Session &s) {
   if (!s.detecting) return;
   s.detecting = false;
   trace("TERMINAL", String("node ") + s.node + " " + terminalText(s) + " (" + (s.terminal.length() ? s.terminal : String("silent")) + ")");
-  if (!s.terminal.length()) {  // the line answered neither the protocol nor the probe: ask it (SPEC 6)
+  // Ask unless the line said what it draws. A cursor report answers the probe and nothing else:
+  // it says the line draws ANSI, not which page (net/telnet.h reads no code page from a name),
+  // so a plain macOS Terminal or PuTTY that only answers the probe used to get the DOS page by
+  // silence. ENTER at the question is still the old ANSI-BBS default.
+  if (!s.charsetSaid) {  // nothing declared a code page: ask it (SPEC 6)
     s.state = TERMINAL_ASK;
     activity(s, "DETECTING TERMINAL");
+    if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // a DOS screen drew the probe's mark as glyphs
     say(s, "Your terminal did not say what it draws.");
     say(s, "1) ANSI art, DOS code page   2) ANSI art, UTF-8   3) plain text, no art");
     prompt(s, "Terminal (1, 2 or 3, ENTER for 1): ");

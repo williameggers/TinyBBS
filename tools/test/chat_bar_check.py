@@ -250,7 +250,9 @@ def check(ok, label, detail=""):
 
 def sign_up(c, handle, password):
     c.read()
-    if "did not say what it draws" in c.seen:
+    # The question comes at the end of the detection window, after a quiet read has already
+    # returned: wait for it like any other needle.
+    if c.wait("did not say what it draws", 3.0):
         c.send({"utf8": "2", "cp437": "1"}[page])
         c.read()
     c.key("N"); c.wait("Handle")

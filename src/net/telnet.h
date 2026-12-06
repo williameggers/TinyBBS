@@ -3,12 +3,15 @@
 // Part of the single TinyBBS translation unit: included in order from main.cpp.
 //
 // A caller's terminal says what it speaks before the board draws anything for it
-// (docs/SPEC_1.0.md 6 "detect/ask ANSI", and the TERMINAL_DETECT state in 31). Three ways, in
+// (docs/SPEC_1.0.md 6 "detect/ask ANSI", and the TERMINAL_DETECT state in 31). Four ways, in
 // the order they are answered:
 //   - the code page it names in a CHARSET subnegotiation (RFC 2066);
 //   - the terminal type it names in a TERMINAL-TYPE subnegotiation (RFC 1091);
 //   - whether it answers a cursor position report at all, which is what doors have always
-//     used to tell an ANSI emulator from a typewriter.
+//     used to tell an ANSI emulator from a typewriter;
+//   - where the cursor stands after the board writes a UTF-8 byte order mark: a UTF-8 screen
+//     folds the three bytes into one zero-width glyph and the cursor stays in the column it
+//     was returned to; a DOS screen draws three glyphs and it moves three.
 // What was found sets `charset` and `ansi` on the session; core/stream.h turns the board's
 // UTF-8 into those bytes on the way out. SyncTERM and every other ANSI-BBS terminal gets the
 // DOS code page, which is the classic default and what the pictures were drawn for.
@@ -55,8 +58,8 @@ static uint8_t nameCharset(const char *name) {
 // screen mode and the code page from its font, so "xterm-256color" can perfectly well be a
 // CP437 terminal. Only the clearly DOS and BBS names are read as the IBM page (which also ends
 // the wait early, because it tells us the line is a BBS terminal). Nothing here ever concludes
-// UTF-8: that comes from an RFC 2066 charset, the caller's own answer, the account flag, or
-// SYSTEM.INI.
+// UTF-8: that comes from an RFC 2066 charset, the mark probe below (the caller's screen proves it,
+// empirically), the caller's own answer, the account flag, or SYSTEM.INI.
 static int8_t typeCharset(const char *name) {
   if (strstr(name, "437") || strstr(name, "ANSI") || strstr(name, "DOS") || strstr(name, "BBS") ||
       strstr(name, "CTERM") || strstr(name, "SYNCTERM") || strstr(name, "ANSWR") || strstr(name, "TELIX"))
@@ -160,11 +163,14 @@ static void telnetFeed(Session &s, const String &bytes, bool duringWindow) {
   if (duringWindow) { if (s.detectKeys.length() < 24) s.detectKeys += bytes; return; }
   input(s, bytes);
 }
-// "ESC[<row>;<col>R" -> the caller's screen. The board parks the cursor in the bottom right
-// corner before it asks (see the probe in tickTelnet), so the row and column it gets back are
-// the screen's height and width, and a fixed bar can go on the caller's own last row. A report
-// that is not a size at all leaves the board's own 24x80 model alone.
-static void telnetScreenSize(Session &s, const String &report) {
+// "ESC[<row>;<col>R" -> what the caller's screen is and what it draws. The board parks the cursor
+// in the bottom right corner before it asks (see the probe in tickTelnet), so the row and column
+// it gets back first are the screen's height and width, and a fixed bar can go on the caller's
+// own last row. A report that is not a size at all leaves the board's own 24x80 model alone.
+// The second report answers the byte order mark written right after a CR: still in column one,
+// the three bytes were folded into one zero-width glyph and the page is UTF-8; further right,
+// they drew as glyphs and nothing is concluded, so the window ends with the terminal question.
+static void telnetProbeReport(Session &s, const String &report) {
   String digits[2];
   int which = 0;
   for (size_t i = 0; i < report.length() && which < 2; ++i) {
@@ -173,7 +179,19 @@ static void telnetScreenSize(Session &s, const String &report) {
     else if (c == ';' && digits[which].length()) ++which;
   }
   long rows = digits[0].toInt(), cols = digits[1].toInt();
-  setScreenSize(s, rows, cols);
+  if (++s.probeReports > 2) return;
+  if (s.probeReports == 1) {
+    setScreenSize(s, rows, cols);
+    trace("SCREEN_SIZE", String("node ") + s.node + " " + s.screenRows + "x" + s.screenCols);
+    return;
+  }
+  if (cols != 1 || s.charsetSaid) return;  // the mark drew, or the line already named its page
+  if (!s.detecting && s.state != TERMINAL_ASK) return;  // the session has settled without the answer
+  s.charset = CHARSET_UTF8;
+  s.charsetSaid = true;
+  if (s.terminal == "probe") s.terminal = "probe utf8";
+  trace("TERM_PROBE", String("node ") + s.node + " zero-width mark: utf8");
+  terminalLearned(s);
 }
 // True when the byte belongs to an escape sequence the board asked the terminal about.
 static bool telnetProbeByte(Session &s, uint8_t b, bool duringWindow) {
@@ -200,10 +218,7 @@ static bool telnetProbeByte(Session &s, uint8_t b, bool duringWindow) {
   if (b == 'R' || b == 'c') {  // the cursor position report, or a device attributes reply
     s.ansi = true;
     if (!s.terminal.length()) s.terminal = "probe";
-    if (b == 'R') {
-      telnetScreenSize(s, seq);   // probeBuf is already cleared at this point
-      trace("SCREEN_SIZE", String("node ") + s.node + " " + s.screenRows + "x" + s.screenCols);
-    }
+    if (b == 'R') telnetProbeReport(s, seq);   // probeBuf is already cleared at this point
     return true;
   }
   telnetFeed(s, seq, duringWindow);  // a cursor key: the reader wants it whole
@@ -296,10 +311,16 @@ static void tickTelnet() {
                                     tnIAC, tnWILL, tnCharset, tnIAC, tnDO, tnCharset};
       s.socket.write(hello, sizeof(hello));
       s.socket.write(ask, sizeof(ask));
-      // The probe, out through the same pipeline as the screens: the cursor goes to the bottom
-      // right corner first so a terminal that does draw escapes never shows it, and the report
-      // that follows says the size of the screen as well.
-      write(s, "\x1b[999;999H\x1b[6n");
+      // The probe, out raw: the transport filter would take the UTF-8 mark through the session's
+      // unproven CP437 default and send it as a question mark. The cursor goes to the bottom
+      // right corner first so a terminal that does draw escapes never shows it, and the first
+      // report says the size of the screen. After it the line returns to column one and writes
+      // a byte order mark, which only a UTF-8 screen draws with no width at all; the second
+      // report's column tells the two apart (telnetProbeReport).
+      static const uint8_t probe[] = {0x1b, '[', '9', '9', '9', ';', '9', '9', '9', 'H',
+                                      0x1b, '[', '6', 'n', 0x1b, '[', 'u', '\r',
+                                      0xef, 0xbb, 0xbf, 0x1b, '[', '6', 'n'};
+      telnetSend(s, probe, sizeof(probe));
     }
   }
   for (auto &s : sessions) if (s.used && !s.web) {

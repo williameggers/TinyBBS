@@ -55,8 +55,10 @@ static bool streamChunk(StreamJob &j, String &out, size_t want) {
       // Board art is trusted: escapes and control bytes pass through, bare LF becomes CRLF.
       // A picture the SysOp drops on the card may still be the original DOS bytes, so those
       // become UTF-8 here the way archive text does: the filter at the transport boundary
-      // turns them back for a CP437 caller.
-      if (!j.utf8 && (b >= 0x80 || (b < 0x20 && b != 0 && b != 7 && b != 8 && b != 9 && b != 10 && b != 13))) {
+      // turns them back for a CP437 caller. ESC passes through too: it introduces the picture's
+      // own sequences, and mapping it through the DOS table would draw an arrow and leave the
+      // rest of the sequence as visible text.
+      if (!j.utf8 && (b >= 0x80 || (b < 0x20 && b != 0 && b != 7 && b != 8 && b != 9 && b != 10 && b != 13 && b != 27))) {
         appendDosGlyph(out, (uint8_t)b);
         j.column = 0;
         continue;
@@ -228,8 +230,8 @@ static void art(Session &s, const char *path, const String &fallback = "") {
       j.path = path;
       j.end = f.size();
       j.art = true;
-      // The screens on this card are UTF-8, so they pass through untouched. A picture dropped
-      // there from an archive is still DOS bytes: those become UTF-8 as the file streams.
+      // The card is DOS material (tools/check-ansi-encoding.py keeps it CP437): its high bytes
+      // become UTF-8 as the file streams. A picture a SysOp saves as UTF-8 passes through untouched.
       uint8_t head[320];
       int got = f.read(head, sizeof(head));
       j.utf8 = got > 0 ? sampleUtf8(head, (size_t)got) : true;

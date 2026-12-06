@@ -39,10 +39,12 @@ static void onelinerWall(Session &s) {
     if (num.length() < 2) num = " " + num;
     say(s, String("  \x1b[1;33m") + num + "\x1b[0m  " + oneliners[i].text);
   }
+  say(s, "");
   String keys = "  \x1b[1;33m[W]\x1b[0m Write";
   if (onelinerHasKillable(s)) keys += "   \x1b[1;33m[K]\x1b[0m Kill";
   keys += "   \x1b[1;33m[Q]\x1b[0m Back";
   say(s, keys);
+  say(s, "");
   prompt(s, ONELINER_PROMPT);
   notesOn(s, NK_SCREEN, "ONELINERS");
 }

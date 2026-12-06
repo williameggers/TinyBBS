@@ -76,6 +76,10 @@ def main():
         t = Term(host, port, terminal)
         t.pump(1.5, report=b"\x1b[24;80R")
         vis = t.visible()
+        if b"Terminal (1, 2 or 3" in vis:
+            # The name and the cursor report say nothing about the code page, so the board asks.
+            t.keys(("2" if want == "utf8" else "1") + "\r", wait=1.0)
+            vis = t.visible()
         utf, cp = vis.count("█".encode()), vis.count(bytes([0xDB]))
         page = "utf8" if utf and not cp else ("cp437" if cp and not utf else "mixed")
         leaked = b"[24;80" in vis
