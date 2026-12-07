@@ -31,7 +31,6 @@ are allowed: they never appear on screen.
 | M, N, A, D, C, W, U, S, ?, G | always | W opens the node monitor (kick, M) for the SysOp, the WHO pager for everyone else. |
 | F | an area is open to the caller (an empty upload area counts in the browser) | |
 | B | a bulletin is visible to the caller | |
-| J | more than one message area can be joined | |
 | O | a SysOp is online | Was P. |
 | K | the card has `CONFIG/NOTES.INI` | The notebook. |
 | L | `oneliners=` in `SYSTEM.INI` is not 0 | The one-liner wall. |
@@ -42,6 +41,10 @@ The first main menu of a call has one hint line under it: "Press a letter. No
 ENTER needed. ? shows the keys, X comes back here."
 
 W (WHO), S (system info), bulletins and ? (key help) open in the pager.
+
+There is no conferences key here (J was removed). Callers join or change a
+message area from the area menu: `M`, then `A` when more than one area can be
+joined.
 
 ## Messages
 

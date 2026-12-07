@@ -22,7 +22,6 @@ static void mainMenu(Session &s) {
   items.push_back({"D", "Doors & games"});
   items.push_back({"C", "Node chat"});
   if (bulletins) items.push_back({"B", "Bulletins"});
-  if (severalAreas(s.user)) items.push_back({"J", "Conferences"});
   items.push_back({"W", "Who is online"});
   if (sysopOnline(s)) items.push_back({"O", "Page SysOp"});
   items.push_back({"U", "User list"});

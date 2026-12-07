@@ -120,7 +120,6 @@ static bool mainCommand(Session &s, String &line, const String &cmd) {
     else if (cmd == "M") { messageArea(s); }
     else if (cmd == "N") { readNew(s); }
     else if (cmd == "C") { startChat(s); }
-    else if (cmd == "J" && severalAreas(s.user)) { areaList(s); }
     else if (cmd == "O" && sysopOnline(s)) { pageSysop(s); }
     else if (cmd == "S") { systemInfo(s); }
     else if (cmd == "K" && notebookListed()) { notebookOpen(s); }
