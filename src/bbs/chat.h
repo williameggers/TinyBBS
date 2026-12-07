@@ -91,10 +91,10 @@ static std::vector<String> chatFold(const String &text, size_t cols) {
   if (row.length() || out.empty()) out.push_back(row);
   return out;
 }
-// The caller's screen, as far as the board knows it: 24 rows and 80 columns until the line
-// says otherwise (net/telnet.h asks, the browser page tells), and never too small to use.
-static size_t chatRows(const Session &s) { return s.screenRows >= 12 ? (size_t)s.screenRows : 24; }
-static size_t chatCols(const Session &s) { return s.screenCols >= 40 ? (size_t)s.screenCols : 80; }
+// The caller's screen, as far as the board knows it: the rule lives with the size report in
+// core/session.h, shared with the pager's bar (core/reader.h).
+static size_t chatRows(const Session &s) { return termRows(s); }
+static size_t chatCols(const Session &s) { return termCols(s); }
 
 // The bar: who is here and the keys, on the caller's last row. One column short of the screen
 // like the reader's, so a terminal that wraps as it writes cannot scroll it away.

@@ -1,12 +1,12 @@
 #pragma once
-// The reader: one pager for text files, ANSI pictures and long messages. A
-// screen of 23 rows plus a status bar, SPACE and B page, the arrows scroll by
+// The reader: one pager for text files, ANSI pictures and long messages. A screen of 23
+// rows plus a status bar on the caller's own last row, SPACE and B page, the arrows scroll by
 // a row, S plays from the current row at modem speed and any key stops it
 // there. Keys act at once: Telnet sends them one by one, the browser switches
 // to key mode while the reader is open.
 // Part of the single TinyBBS translation unit: included in order from main.cpp.
 
-static constexpr uint8_t PAGE_LINES = 23;     // plus the status bar: fits a 24-row terminal
+static constexpr uint8_t PAGE_LINES = 23;     // the bar joins them on the caller's last row
 static constexpr uint32_t ANSI_MAX_ROWS = 2000;
 
 // appendCodepoint and the code page tables are in bbs/cp437.h, included before this file.
@@ -254,8 +254,13 @@ static void showPage(Session &s, const String &note = "") {
     if (c < 32) appendDosGlyph(bar, c); else bar += (char)c;
     if ((c & 0xc0) != 0x80) width++;
   }
-  while (width++ < 79) bar += ' ';
-  write(s, out + "\x1b[0;30;46m" + bar + "\x1b[0m");
+  // One column short of the caller's screen like the chat bar, so a terminal that wraps as it
+  // writes cannot scroll it away; the text budget stays 79 (the rows are 80-column ANSI).
+  size_t target = max<size_t>(79, termCols(s) - 1);
+  while (width++ < target) bar += ' ';
+  // The bar goes on the caller's own last row, addressed absolutely like the chat bar's
+  // (bbs/chat.h): a screen taller than 24 rows gets it at the bottom, not on row 24.
+  write(s, out + "\x1b[" + String((int)termRows(s)) + ";1H\x1b[0;30;46m" + bar + "\x1b[0m");
 }
 // Open the reader on what the caller filled into s.reader. ANSI pictures
 // play at once when the caller has a modem speed; everything else pages.

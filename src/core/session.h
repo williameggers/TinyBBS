@@ -162,11 +162,16 @@ static String terminalText(const Session &s) {
 // The caller's terminal size, once something tells us: 24 rows and 80 columns until then. The
 // numbers are clamped because what arrives is a report or a string from a client (net/telnet.h
 // asks with the connect probe, net/routes.h takes what the browser page says), and a fixed bar
-// is drawn on this screen's last row (bbs/chat.h).
+// is drawn on this screen's last row (bbs/chat.h, core/reader.h).
 static void setScreenSize(Session &s, long rows, long cols) {
   if (rows >= 12 && rows <= 60) s.screenRows = (uint8_t)rows;
   if (cols >= 40 && cols <= 132) s.screenCols = (uint8_t)cols;
 }
+// The screen a fixed bar is drawn on: the caller's own last row and width, the board's 24x80
+// model when no line has said otherwise, and never too small to use. One rule for every bar
+// (bbs/chat.h paints the chat bar, core/reader.h the pager's).
+static size_t termRows(const Session &s) { return s.screenRows >= 12 ? (size_t)s.screenRows : 24; }
+static size_t termCols(const Session &s) { return s.screenCols >= 40 ? (size_t)s.screenCols : 80; }
 
 static void write(Session &s, const String &text) {
   String &dst = s.jobs.empty() ? s.pending : s.jobs.back().after;
