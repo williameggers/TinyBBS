@@ -37,6 +37,16 @@ static bool anyKeyState(const Session &s) { return s.state == BULLETIN || s.stat
 // (bbs/chat.h). Only Telnet needs the hotkey there, for a lone Q.
 static uint8_t keyMode(const Session &s) { return streaming(s) ? 1 : s.state == READER || s.state == FILE_IMAGE || s.state == FILE_MUSIC ? 2 : hotkeyState(s) && s.state != CHAT ? 3 : 0; }
 static bool outputDone(const Session &s) { return s.jobs.empty() && !s.pending.length() && !s.output.length(); }
+// When a GOODBYE line may hang up: once its output has gone out. G asks that the drawn screen
+// stay up a while (cmd_main.h sets goodbyeHold): the timer starts at the tick the last byte
+// left, and the line closes GOODBYE_HOLD_MS later. A SysOp kick holds nothing: it closes the
+// moment its line is out. Every transport calls this on every pass.
+static bool goodbyeReady(Session &s) {
+  if (s.state != GOODBYE || !outputDone(s)) return false;
+  if (!s.goodbyeHold) return true;
+  if (!s.goodbyeAt) { s.goodbyeAt = millis(); return false; }
+  return msSince(millis(), s.goodbyeAt) >= GOODBYE_HOLD_MS;
+}
 
 // Append up to `want` bytes of the job's file to `out`. Returns true when the
 // file is finished (end, DOS EOF mark 0x1A, or unreadable).

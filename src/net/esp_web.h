@@ -111,7 +111,7 @@ static void tickWebSocket() {
       if (session.wsSecret != static_cast<int8_t>(session.hideInput)) { outgoing.push_back({session.wsClient, session.hideInput ? "p1" : "p0"}); session.wsSecret = session.hideInput; }
       if (session.wsStream != static_cast<int8_t>(keyMode(session))) { session.wsStream = keyMode(session); outgoing.push_back({session.wsClient, "s" + String(session.wsStream)}); }
       if (session.output.length() && (session.output.length() >= 512 || now - session.sentAt >= 40) && ws.availableForWrite(session.wsClient)) { outgoing.push_back({session.wsClient, "o" + session.output}); session.output = ""; session.sentAt = now; }
-      if (session.state == GOODBYE && outputDone(session)) closeSession(session);
+      if (goodbyeReady(session)) closeSession(session);
     }
     hangups.insert(hangups.end(), wsHangups.begin(), wsHangups.end()); wsHangups.clear();
   }

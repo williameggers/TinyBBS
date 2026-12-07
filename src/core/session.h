@@ -85,6 +85,7 @@ struct Session {
   uint8_t mudEnemyKind = 0, mudEnemyPick = 0;
   bool mudEnemyDefeated = false;
   uint32_t connectedAt = 0, lastAt = 0, lastRead = 0;
+  bool goodbyeHold = false; uint32_t goodbyeAt = 0;  // cmd_main.h's G: hold the drawn goodbye screen, then close (core/stream.h)
   std::vector<std::pair<uint8_t, uint32_t>> readPtrs;  // last-read message per area
   uint32_t lastPoll = 0;
   uint32_t wsClient = 0;  // live WebSocket for a browser node, 0 = polling

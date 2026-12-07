@@ -170,6 +170,7 @@ static void messageArea(Session &s) {
 // The last 20 headers of the area, new ones marked.
 static String listPrompt() { return "Message #, then ENTER (ENTER = first new, Q goes back at once): "; }
 static void listMessages(Session &s) {
+  if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // the list takes the screen, it does not stack under the area menu
   struct Row { uint32_t id; String when, from, to, subject; bool fresh; };
   std::vector<Row> rows;
   uint32_t mark = lastReadIn(s, s.conference);
@@ -441,6 +442,7 @@ static void killMessage(Session &s, bool yes) {
   if (next) showMessage(s, next); else messageArea(s);
 }
 static void startPost(Session &s) {
+  if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // posting starts on a clean screen, as the area list does
   s.replyTo = 0; s.pendingTo = ""; s.pendingPrivate = false;
   s.state = POST_TO; activity(s, "POSTING MESSAGE");
   prompt(s, "To (ENTER = ALL): ");

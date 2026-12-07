@@ -69,13 +69,18 @@ static void userList(Session &s) {
 }
 static void sysopMenu(Session &s) {
   s.state = SYSOP_MENU; activity(s, "SYSOP CONSOLE");
-  art(s, "/BBS/ANSI/MENUS/SYSOP.ANS", shortName() + " // SYSOP");
-  say(s, "[U] User editor                    [D] Door settings / forest fights");
-  say(s, "[W] Node monitor   [S] Board statistics   [R] Reload settings   [Q] Main Board");
+  std::vector<MenuItem> items;
+  items.push_back({"U", "User editor"});
+  items.push_back({"D", "Door settings"});
+  items.push_back({"W", "Node monitor"});
+  items.push_back({"S", "Board statistics"});
   size_t waiting = uploadsWaiting();
-  say(s, "[I] Incoming uploads" + (waiting ? " \x1b[1;35m(" + String(waiting) + " waiting)\x1b[0m" : String(" (none waiting)")));
-  say(s, "[L] Logs: logins and what callers do, all or only lines with a word you give");
-  if (s.web) say(s, "[F] File manager (opens a separate admin page)");
+  items.push_back({"I", "Incoming uploads" + (waiting ? " (" + String(waiting) + ")" : String()), waiting ? "\x1b[1;35m" : "\x1b[1;33m"});
+  items.push_back({"R", "Reload settings"});
+  items.push_back({"L", "Logs: all or search"});
+  if (s.web) items.push_back({"F", "File manager"});
+  items.push_back({"Q", "Main Board"});
+  showMenu(s, "SYSOP", items, shortName() + " // SYSOP");  // the [SYSOP] slots in MENUS.INI keep the lines as tidy as the other menus
   prompt(s, "SysOp command? ");
 }
 // The event log in the reader, newest at the bottom. With a filter, only the

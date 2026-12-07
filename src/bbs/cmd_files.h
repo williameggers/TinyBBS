@@ -21,7 +21,7 @@ static bool fileCommand(Session &s, String &line, const String &cmd) {
     int gallery = galleryArea(s);
     if (cmd == "G" && gallery >= 0) { s.galleryCabinet = true; openArea(s, gallery); return true; }
     if (cmd == "A" && s.ansi) showWelcome(s);  // the configured splash, on a clean screen
-    else if (cmd == "F" && s.ansi) art(s, "/BBS/ANSI/MENUS/FILES.ANS");
+    else if (cmd == "F" && s.ansi) { write(s, "\x1b[0m\x1b[2J\x1b[H"); art(s, "/BBS/ANSI/MENUS/FILES.ANS"); }  // the cabinet art, on a clean screen
     else say(s, String("Try ") + (s.ansi ? "A, F, " : "") + (gallery >= 0 ? "G, " : "") + "or Q.");
     prompt(s, String(s.ansi ? "[A] Login splash  [F] File cabinet  " : "") + (gallery >= 0 ? "[G] Browse art  " : "") + "[Q] Main board: ");
     return true;

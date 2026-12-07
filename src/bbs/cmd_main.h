@@ -133,7 +133,9 @@ static bool mainCommand(Session &s, String &line, const String &cmd) {
     else if (word == "RELOAD" && isSysop(s)) { say(s, "Settings reloaded: " + loadSettings() + "."); say(s, "Network settings take effect after a restart."); prompt(s, "\x1b[1;33mMain Board Command? \x1b[0m"); }
     else if (word == "USER" && isSysop(s)) { sysopUsers(s); }
     else if (cmd == "Z" || word == "USER") { say(s, "SysOp access requires level 255 and the SYSOP flag."); prompt(s, "\x1b[1;33mMain Board Command? \x1b[0m"); }
-    else if (cmd == "G") { s.state = GOODBYE; activity(s, "LOGOFF"); uint32_t mins = (millis() - s.connectedAt) / 60000; art(s, board.goodbye.c_str()); say(s, "Time online: " + String(mins) + " minutes"); }
+    else if (cmd == "G") { s.state = GOODBYE; s.goodbyeHold = true; activity(s, "LOGOFF"); uint32_t mins = (millis() - s.connectedAt) / 60000;
+      if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // GOODBYE.ANS carries no CLS: start on a clean screen, like the login splash
+      art(s, board.goodbye.c_str()); say(s, "Time online: " + String(mins) + " minutes"); }
     else if (!cmd.length()) mainMenu(s);
     else { say(s, "Not a key here. ? shows the keys."); prompt(s, "\x1b[1;33mMain Board Command? \x1b[0m"); }
     return true;

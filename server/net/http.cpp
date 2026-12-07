@@ -191,7 +191,7 @@ void ServerHttp::tickWebSocket() {
       if (s.wsSecret != (int8_t)s.hideInput) { outgoing.push_back({s.wsClient, s.hideInput ? "p1" : "p0"}); s.wsSecret = s.hideInput; }
       if (s.wsStream != (int8_t)keyMode(s)) { s.wsStream = keyMode(s); outgoing.push_back({s.wsClient, "s" + String(s.wsStream)}); }
       if (s.output.length() && (s.output.length() >= 512 || now - s.sentAt >= 40)) { outgoing.push_back({s.wsClient, "o" + s.output}); s.output = ""; s.sentAt = now; }
-      if (s.state == GOODBYE && outputDone(s)) closeSession(s); }
+      if (goodbyeReady(s)) closeSession(s); }
     hangups.insert(hangups.end(), wsHangups.begin(), wsHangups.end()); wsHangups.clear(); }
   for (auto &message : outgoing) if (clients.count(message.first)) mg_websocket_write(clients[message.first], MG_WEBSOCKET_OPCODE_TEXT, message.second.c_str(), message.second.length());
   for (uint32_t id : hangups) if (clients.count(id)) { mg_websocket_write(clients[id], MG_WEBSOCKET_OPCODE_TEXT, "x", 1); mg_close_connection(clients[id]); }

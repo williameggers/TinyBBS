@@ -337,6 +337,6 @@ static void tickTelnet() {
     // The window is over: draw the first screen in what the terminal turned out to speak.
     if (s.detecting && (s.charsetSaid || msSince(millis(), s.detectAt) >= (s.charsetAsked ? DETECT_ASKED_MS : DETECT_MS)))
       detectAnswer(s);
-    if (s.state == GOODBYE && outputDone(s)) closeSession(s);
+    if (goodbyeReady(s)) closeSession(s);
   }
 }

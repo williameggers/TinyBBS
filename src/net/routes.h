@@ -61,7 +61,7 @@ static WebRouteResponse webTerminalOutput(Session &s) {
   response.cacheControl = "no-store";
   response.header("X-BBS-Password", s.hideInput ? "1" : "0");
   response.header("X-BBS-Stream", String(keyMode(s)));
-  if (s.state == GOODBYE && outputDone(s)) closeSession(s);
+  if (goodbyeReady(s)) closeSession(s);
   return response;
 }
 // A file in the caller's current area, while the caller is on the matching

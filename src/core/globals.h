@@ -10,6 +10,7 @@ static constexpr uint8_t MAX_NODES = platformMaxNodes();
 static constexpr uint32_t LOGIN_TIMEOUT_MS = 120000;       // a line that has not signed in yet
 static constexpr uint32_t SIGNED_IN_TIMEOUT_MS = 1800000;  // signed in
 static constexpr uint32_t IDLE_WARN_MS = 30000;            // the idle warning comes this long before the line closes
+static constexpr uint32_t GOODBYE_HOLD_MS = 3000;          // G keeps a drawn goodbye screen up this long before the hang-up
 static constexpr uint32_t WEB_CARRIER_TIMEOUT_MS = 180000;
 static const char *ROOT = "/BBS";
 static const char *MODEM_AUDIO = "/BBS/ASSETS/DIALUP.MP3";
