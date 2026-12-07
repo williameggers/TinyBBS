@@ -112,10 +112,15 @@ static void finishLogin(Session &s) {
   if (repairedSysop) say(s, "\r\nPrimary SYSOP account normalized: level 255, SYSOP flag.");
   callers++; loadPointer(s); loadUserNotes(s); event("LOGIN", s.user.handle + " node " + s.node); trace("LOGIN_OK", s.user.handle + " node " + s.node); activity(s, "BULLETINS");
   say(s, "\r\nCaller #" + String(callers) + "  Security: " + String(s.user.level) + "  Conference: " + confName(s.conference));
-  // Mandatory bulletins from BULLETINS.INI are shown at every login.
+  // Mandatory bulletins from BULLETINS.INI are shown at every login. The first one takes the
+  // screen: card art carries no CLS (showWelcome and the GOODBYE picture are cleared the same
+  // way), so without this the picture stacks under the login line in whatever colour was last set.
   bool shown = false;
   for (const auto &b : board.bulletins)
-    if (b.mandatory && canSee(s.user, b.level, b.flag)) { showBulletin(s, b); shown = true; }
+    if (b.mandatory && canSee(s.user, b.level, b.flag)) {
+      if (!shown && s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");
+      showBulletin(s, b); shown = true;
+    }
   if (!shown) say(s, "Welcome to " + board.name + ".");
   notesOn(s, NK_LOGIN, "");
   s.state = BULLETIN; prompt(s, "Press any key for the Main Board: ");
