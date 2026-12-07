@@ -58,20 +58,41 @@ static void ansiGallery(Session &s) {
   prompt(s, "Gallery command? ");
 }
 // FILES.ANS is the header art; the areas below it come from the card.
+// The [FILES] section in MENUS.INI puts the list inside the art's option
+// area; areas that do not fit, and every card without that section, keep
+// listing below the picture.
 static void fileMenu(Session &s) {
   s.state = FILE_MENU; activity(s, "FILE AREAS");
-  art(s, "/BBS/ANSI/MENUS/FILES.ANS", "\x1b[1;36mFILE CABINETS\x1b[0m");
+  if (s.ansi) write(s, "\x1b[0m\x1b[2J\x1b[H");  // FILES.ANS carries no CLS: the cabinet takes the screen, it does not stack under the main menu
+  const MenuLayout *m = findMenu("FILES");
+  art(s, m && m->art.length() ? m->art.c_str() : "/BBS/ANSI/MENUS/FILES.ANS", "\x1b[1;36mFILE CABINETS\x1b[0m");
+  bool slots = s.ansi && m && m->rows && m->height;
+  size_t cap = slots ? (size_t)m->rows * m->columns : 0;
+  bool below = false;  // the cursor has been parked under the picture: home there only once
   uint32_t n = 0;
   for (size_t i = 0; i < fileAreas.size(); ++i) {
     if (!listedArea(s, i)) continue;
     const FileArea &a = fileAreas[i];
     char row[100];
-    snprintf(row, sizeof(row), "  \x1b[1;33m[%2lu]\x1b[0m %s%-32.32s\x1b[0m \x1b[0;36m%5u files\x1b[0m", (unsigned long)++n,
+    snprintf(row, sizeof(row), "\x1b[1;33m[%2lu]\x1b[0m %s%-32.32s\x1b[0m \x1b[0;36m%5u files\x1b[0m", (unsigned long)++n,
              a.flag.length() ? "\x1b[1;35m" : "\x1b[1;37m", a.name.c_str(), a.files);
-    say(s, row);
+    if (n <= cap) write(s, "\x1b[" + String(m->row + (n - 1) / m->columns) + ";" + String(m->col + ((n - 1) % m->columns) * m->width) + "H" + row);
+    else {
+      if (!below) { write(s, "\x1b[" + String(m->height + 1) + ";1H"); below = true; }  // the overflow goes below the art, not on it
+      say(s, "  " + String(row));
+    }
   }
-  if (!n) say(s, "  No file areas are open to you tonight.");
-  say(s, "  \x1b[1;33m[Q]\x1b[0m Main Board");
+  if (!n) {
+    if (slots && !below) { write(s, "\x1b[" + String(m->height + 1) + ";1H"); below = true; }
+    say(s, "  No file areas are open to you tonight.");
+  }
+  String q = "\x1b[1;33m[Q]\x1b[0m Main Board";
+  if (slots && n < cap) write(s, "\x1b[" + String(m->row + n / m->columns) + ";" + String(m->col + (n % m->columns) * m->width) + "H" + q);  // Q takes the next slot, as in the other menus
+  else {
+    if (slots && !below) { write(s, "\x1b[" + String(m->height + 1) + ";1H"); below = true; }
+    say(s, "  " + q);
+  }
+  if (slots && !below) write(s, "\x1b[" + String(m->height + 1) + ";1H");  // the prompt waits below the picture
   prompt(s, "File area #, then ENTER: ");
 }
 // The door table (doors/doors.h) is the list: a new door shows up by itself.

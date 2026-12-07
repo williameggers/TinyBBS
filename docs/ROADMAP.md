@@ -283,8 +283,9 @@ else's, the SysOp kills and edits anything, an edited message shows
 
 Built. `MENUS.INI` names each menu's art and the place in it (row, column,
 columns, width, rows) where the board writes the options; the old options
-were blanked out of the pictures. Main, messages, gallery and doors use it.
-The file menu lists its areas below `FILES.ANS`, since there can be many.
+were blanked out of the pictures. Main, messages, gallery, doors and the
+file menu use it; areas beyond the file menu's option rows keep listing
+below the picture, since there can be many.
 
 Menus that list things become header art plus a generated list in matching
 colours: file areas, conferences, bulletins and doors. The art stays in the
