@@ -121,11 +121,18 @@ static void finishLogin(Session &s) {
   notesOn(s, NK_LOGIN, "");
   s.state = BULLETIN; prompt(s, "Press any key for the Main Board: ");
 }
+// The login splash. WELCOME.ANS carries no CLS: start on a clean screen, so the banner
+// does not stack under the terminal question or under a cancelled new-user registration.
+static void showWelcome(Session &s) {
+  if (s.ansi) {
+    write(s, "\x1b[0m\x1b[2J\x1b[H");
+    art(s, board.welcome.c_str(), board.name);
+  } else say(s, board.name);
+}
 static void loginPrompt(Session &s) {
   s.state = LOGIN_CHOICE;
   activity(s, "AWAITING LOGIN");
-  if (s.ansi) art(s, board.welcome.c_str(), board.name);
-  else say(s, board.name);
+  showWelcome(s);
   prompt(s, "(N)ew user, (L)ogin, or (G)oodbye? ");
 }
 // How the board draws for this caller. A Telnet line is asked on connect (net/telnet.h) unless
@@ -213,6 +220,10 @@ static Session *allocate(bool web, NetClient incoming = NetClient()) {
     s.used = true; s.web = web; s.socket = incoming;
     if (!web) s.cps = 0; /* Telnet: full speed */
     s.node = i + 1; s.token = salt();
+    // The line's clock starts when the slot opens, not when its first screen is drawn: a Telnet
+    // line spends the detection window before newSession(), and bbsTick's idle check would read
+    // lastAt = 0 as a silence as long as the process has been up and close the line at once.
+    s.connectedAt = s.lastAt = s.lastPoll = millis();
     // A browser line is UTF-8 with ANSI escapes; a Telnet line is asked what it speaks, unless
     // SYSTEM.INI pins the page. The first screen waits for the answer (net/telnet.h).
     s.terminal = web ? "web" : String();
