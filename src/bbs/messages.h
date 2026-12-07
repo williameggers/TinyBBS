@@ -397,7 +397,7 @@ static void editorPrompt(Session &s) {
 }
 static void listDraft(Session &s) {
   auto lines = draftLineList(s);
-  for (size_t i = 0; i < lines.size(); ++i) { char n[8]; snprintf(n, sizeof(n), "%2u: ", (unsigned)(i + 1)); say(s, String("\x1b[0;36m") + n + "\x1b[0m" + lines[i]); }
+  for (size_t i = 0; i < lines.size(); ++i) { char n[16]; snprintf(n, sizeof(n), "%2u: ", (unsigned)(i + 1)); say(s, String("\x1b[0;36m") + n + "\x1b[0m" + lines[i]); }
   if (lines.empty()) say(s, "(empty)");
 }
 static void editorHelp(Session &s) {

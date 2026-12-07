@@ -390,7 +390,7 @@ static void mudTalk(Session &s) {
       say(s, "\x1b[1;33mLeena says, 'The iron byteblade is 30 gold; a copper shield is 24. BUY BLADE or BUY SHIELD.'\x1b[0m");
     else if (s.mud.worldX == 1 && s.mud.worldY == -2)
       say(s, "\x1b[1;35mTero whispers, 'Lord Korja wears the Black Crown. Ask me for TASK if you dare.'\x1b[0m");
-    else if (s.mud.worldX == 0 && s.mud.worldY == -3 || s.mud.worldX == 1 && s.mud.worldY == -3)
+    else if ((s.mud.worldX == 0 && s.mud.worldY == -3) || (s.mud.worldX == 1 && s.mud.worldY == -3))
       say(s, "\x1b[1;33m" + npc + " says, 'There is paid work outside the lamps. Type TASK if you want it.'\x1b[0m");
     else
       say(s, "\x1b[1;33m" + npc + " says, '" + mudStaticValue(s.mud.worldX, s.mud.worldY, 6) + "'\x1b[0m");

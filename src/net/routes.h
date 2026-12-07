@@ -140,7 +140,8 @@ static WebRouteResponse webSysopRoute(const WebRouteRequest &request) {
     String out = String("{\"path\":\"") + jsonText(path) + "\",\"ro\":" + (webFmReadOnly(path) ? "true" : "false") + ",\"items\":[";
     bool first = true; File entry;
     while ((entry = directory.openNextFile())) {
-      if (!first) out += ","; first = false;
+      if (!first) out += ",";
+      first = false;
       out += String("{\"n\":\"") + jsonText(webFmBase(entry.path())) + "\",\"d\":" + (entry.isDirectory() ? "1" : "0") + ",\"s\":" + (unsigned long)entry.size() + "}";
       entry.close();
     }

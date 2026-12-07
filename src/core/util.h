@@ -62,7 +62,8 @@ static String sizeText(uint32_t bytes) {
   if (bytes < 1048576) return String((bytes + 512) / 1024) + " KB";
   char b[16];
   if (bytes >= 1073741824UL) snprintf(b, sizeof(b), "%.1f GB", bytes / 1073741824.0);
-  else snprintf(b, sizeof(b), "%.1f MB", bytes / 1048576.0); return String(b);
+  else snprintf(b, sizeof(b), "%.1f MB", bytes / 1048576.0);
+  return String(b);
 }
 // "500", "64K", "1.5M", "2MB" -> bytes.
 static bool readSize(String v, uint32_t &out) {
@@ -105,7 +106,8 @@ static String dec(const String &in) {
 static String field(const String &line, uint8_t wanted) {
   uint8_t n = 0; int start = 0;
   for (int i = 0; i <= line.length(); ++i) if (i == line.length() || line[i] == '|') {
-    if (n++ == wanted) return line.substring(start, i); start = i + 1;
+    if (n++ == wanted) return line.substring(start, i);
+    start = i + 1;
   } return "";
 }
 static String sha256hex(const String &s) {
